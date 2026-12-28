@@ -2872,7 +2872,7 @@
         state.pos.addScaledVector(state.vel, dt);
 
         // Keep Miles inside the playable Harlem city perimeter
-        const CITY_BOUND_X = 195, CITY_BOUND_Z = 235, CITY_MAX_Y = 140;
+        const CITY_BOUND_X = 205, CITY_BOUND_Z = 275, CITY_MAX_Y = 140;
         let hitBound = false;
         if (state.pos.x < -CITY_BOUND_X) { state.pos.x = -CITY_BOUND_X; state.vel.x = Math.max(0, state.vel.x); hitBound = true; }
         else if (state.pos.x > CITY_BOUND_X) { state.pos.x = CITY_BOUND_X; state.vel.x = Math.min(0, state.vel.x); hitBound = true; }
@@ -3214,7 +3214,7 @@
                 const canSee = state.camoTimer <= 0 && hasLineOfSight(e.pos, state.pos);
 
                 const isAirGoblin = e.type === 'goblin' && e.hasGlider;
-                if (isAirGoblin || (horizDist < 95 && (canSee || horizDist < 42))) {
+                if ((isAirGoblin && state.camoTimer <= 0) || (horizDist < 95 && (canSee || (state.camoTimer <= 0 && horizDist < 42)))) {
                     let chaseDir = dirToPlayer.clone();
                     if (!canSee && horizDist > 6 && !isAirGoblin) {
                         const perp = new THREE.Vector3(-dirToPlayer.z * e.flankDir, 0, dirToPlayer.x * e.flankDir);
@@ -3286,7 +3286,7 @@
                             e.ring.material.opacity = 0.65 * e.telegraph;
                         }
                         if (e.attackTimer <= 0) {
-                            e.attackTimer = e.type === 'boss' ? 1.35 : 1.15;
+                            e.attackTimer = e.type === 'boss' ? 1.35 : (e.type === 'bruiser' ? 1.65 : 1.15);
                             e.telegraph = 0;
                             e.ring.material.opacity = 0;
                             e.attackAnimTimer = 0.25;
@@ -3332,6 +3332,18 @@
                         }
                     }
                     if (e.pos.y < eFloorY) { e.pos.y = eFloorY; e.vel.y = 0; }
+                }
+            }
+            // Prevent enemies from passing through building walls
+            for (const b of buildings) {
+                if (e.pos.x > b.minX - 0.85 && e.pos.x < b.maxX + 0.85 && e.pos.z > b.minZ - 0.85 && e.pos.z < b.maxZ + 0.85 && e.pos.y < b.height - 1.2) {
+                    const dx1 = Math.abs(e.pos.x - (b.minX - 0.9)), dx2 = Math.abs((b.maxX + 0.9) - e.pos.x);
+                    const dz1 = Math.abs(e.pos.z - (b.minZ - 0.9)), dz2 = Math.abs((b.maxZ + 0.9) - e.pos.z);
+                    const m = Math.min(dx1, dx2, dz1, dz2);
+                    if (m === dx1) { e.pos.x = b.minX - 0.9; e.vel.x = Math.min(0, e.vel.x); }
+                    else if (m === dx2) { e.pos.x = b.maxX + 0.9; e.vel.x = Math.max(0, e.vel.x); }
+                    else if (m === dz1) { e.pos.z = b.minZ - 0.9; e.vel.z = Math.min(0, e.vel.z); }
+                    else { e.pos.z = b.maxZ + 0.9; e.vel.z = Math.max(0, e.vel.z); }
                 }
             }
             for (const rt of roofTowers) {
@@ -3478,14 +3490,14 @@
             }
         }
         const heightAboveGround = Math.max(0, state.pos.y - shadowY);
-        playerShadow.position.set(state.pos.x, shadowY + 0.09, state.pos.z);
-        const sScale = Math.max(0.35, 1.0 - heightAboveGround * 0.025);
-        playerShadow.scale.set(sScale, sScale, 1);
-        playerShadow.material.opacity = Math.max(0.08, 0.44 - heightAboveGround * 0.014);
-        if (anchorDot.visible) anchorDot.scale.setScalar(1.0 + Math.sin(time * 8) * 0.22);
-
-        const targetOpacity = state.camoTimer > 0 ? 0.28 : 1;
+        const targetOpacity = state.camoTimer > 0 ? 0.22 : 1;
         miles.black.opacity = miles.red.opacity = miles.lens.opacity = targetOpacity;
+        miles.g.traverse((obj) => {
+            if (obj.isMesh && obj !== miles.venomAura && obj.material && !miles.senseMats.includes(obj.material)) {
+                obj.material.transparent = true;
+                obj.material.opacity = targetOpacity;
+            }
+        });
         // Position & stretch swinging web line directly from Miles's right hand world position to the anchor
         if (state.isSwinging) {
             webLine.visible = true;
