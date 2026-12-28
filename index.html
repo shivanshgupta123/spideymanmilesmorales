@@ -2475,7 +2475,8 @@
             const isDoubleClick = (now - state.lastLmbTime) < 320;
             state.lastLmbTime = now;
             const anchor = findBestAnchor();
-            if (isDoubleClick && anchor) {
+            const nearEnemy = findNearestEnemy(10);
+            if (isDoubleClick && anchor && (!state.grounded || !nearEnemy)) {
                 state.anchor.copy(anchor);
                 state.ropeLen = Math.max(8, Math.min(54, state.pos.distanceTo(state.anchor)));
                 state.isSwinging = true;
