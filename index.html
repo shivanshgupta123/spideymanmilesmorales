@@ -300,6 +300,7 @@
                 <div class="text-[10px] tracking-[0.22em] uppercase text-amber-300 font-bold">Combo</div>
                 <div class="font-hud text-3xl font-bold leading-none text-white"><span id="hud-combo">0</span>x</div>
             </div>
+            <div id="hud-prompt" style="position:absolute;right:1.5rem;bottom:5.5rem;display:flex;flex-direction:column;align-items:flex-end;gap:6px"></div>
             <div id="hud-trick" class="font-hud text-xl sm:text-2xl font-bold tracking-[0.18em] uppercase text-amber-200 drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)]"></div>
             <div class="glass-ps5 skew-hud px-3 py-1.5 rounded-lg text-[10px] tracking-[0.16em] uppercase text-slate-300">
                 <span id="hud-speed" class="font-hud text-sm font-bold text-white">0</span> km/h • <span id="hud-alt" class="font-hud text-sm font-bold text-sky-300">0</span> m
@@ -344,7 +345,7 @@
                 <div class="mt-4 pt-3 border-t border-white/10">
                     <div class="text-[10px] font-bold tracking-[0.22em] uppercase text-sky-400 mb-2">Graphics</div>
                     <div class="grid grid-cols-2 gap-2 text-xs">
-                    <div class="flex justify-between"><span class="text-slate-300">Post-Processing</span><kbd class="px-1.5 py-0.5 rounded bg-white/15 font-mono text-white">V</kbd></div>
+                    <div class="flex justify-between"><span class="text-slate-300">All Effects</span><kbd class="px-1.5 py-0.5 rounded bg-white/15 font-mono text-white">V</kbd></div>
                     <div class="flex justify-between"><span class="text-slate-300">Reflections</span><kbd class="px-1.5 py-0.5 rounded bg-white/15 font-mono text-white">X</kbd></div>
                     <div class="flex justify-between"><span class="text-slate-300">Supersampling</span><kbd class="px-1.5 py-0.5 rounded bg-white/15 font-mono text-white">N</kbd></div>
                     </div>
@@ -415,6 +416,7 @@
             <p class="text-xs text-slate-300 tracking-wider uppercase mb-6">Mouse Unlocked • Press Resume to Continue</p>
             <div class="flex flex-col gap-3">
                 <button id="btn-resume" class="btn-miles rounded-full py-3 font-hud text-xl font-bold tracking-[0.18em] uppercase text-white cursor-pointer">Resume</button>
+                <button id="btn-pause-save" class="glass-ps5 rounded-full py-2.5 font-hud text-base font-bold tracking-[0.16em] uppercase text-sky-300 hover:bg-sky-500/15 transition cursor-pointer">Quicksave Progress</button>
                 <button id="btn-pause-load" class="hidden glass-ps5 rounded-full py-2.5 font-hud text-base font-bold tracking-[0.16em] uppercase text-amber-300 hover:bg-amber-500/15 transition cursor-pointer">Load Quicksave</button>
                 <button id="btn-pause-reset-save" class="hidden glass-ps5 rounded-full py-2 font-hud text-sm font-bold tracking-[0.16em] uppercase text-rose-300 border border-rose-500/30 hover:bg-rose-500/15 transition cursor-pointer">Reset Saved Progress</button>
                 <button id="btn-mute" class="glass-ps5 rounded-full py-2.5 font-hud text-base font-bold tracking-[0.16em] uppercase text-slate-200 hover:bg-white/10 transition cursor-pointer">Audio: ON</button>
@@ -513,6 +515,17 @@
     </div>
 
     <script>
+    // ===== Tuning values: edit here =====
+    const GAME_CONFIG = {
+        physics: { gravity: 36, groundAccel: 38, swingAccel: 20, airAccel: 17, maxSpeed: 68, enemyGravity: 28 },
+        combat: { webShotCost: 5, webStrikeCost: 14, webStrikeDamage: 40, webYankCost: 15, webBombCost: 35, megaBombCost: 75,
+                  venomPunchCost: 35, venomPunchDamage: 65, venomDashCost: 20, venomDashDamage: 45, venomSlamCost: 25,
+                  dodgeDuration: 0.4, dodgeCooldown: 0.95, attackCooldown: 0.24 },
+        enemies: { bruiser: 125, ranged: 90, leaper: 80, juggernaut: 340 },
+        bosses: { rhino: 1150, goblin: 880, gliderHits: 7 },
+        city: { boundX: 205, boundZ: 275, maxY: 140 }
+    };
+
     const SAVE_KEY = 'miles_morales_harlem_save_v1';
 
     const UPGRADES = [
@@ -838,7 +851,7 @@
     const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1200);
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.0));
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.18;
 
@@ -984,7 +997,7 @@
     scene.add(new THREE.HemisphereLight('#c488a8', '#2a1830', 1.08));
     const dirLight = new THREE.DirectionalLight('#ffb07a', 1.55);
     dirLight.position.set(-80, 36, -120); dirLight.castShadow = true;
-    dirLight.shadow.mapSize.set(1024, 1024); dirLight.shadow.radius = 2.5; dirLight.shadow.bias = -0.0005; dirLight.shadow.normalBias = 0.04;
+    dirLight.shadow.mapSize.set(512, 512); dirLight.shadow.radius = 2.0; dirLight.shadow.bias = -0.0005; dirLight.shadow.normalBias = 0.04;
     scene.add(dirLight);
     const rimLight = new THREE.DirectionalLight('#6b8cff', 0.85);
     rimLight.position.set(60, 40, 80); scene.add(rimLight);
@@ -1544,19 +1557,20 @@
     function spawnWebSplat(pos, normal) {
         const splat = new THREE.Group();
         const mat = new THREE.MeshBasicMaterial({
-            color: '#f8fafc', transparent: true, opacity: 0.9,
+            color: '#f8fafc', transparent: true, opacity: 0.94,
             side: THREE.DoubleSide, depthWrite: false,
-            polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3
+            polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4
         });
-        [0.22, 0.48, 0.78].forEach(r => splat.add(new THREE.Mesh(new THREE.RingGeometry(r - 0.03, r, 10), mat)));
+        [0.24, 0.52, 0.84].forEach(r => splat.add(new THREE.Mesh(new THREE.RingGeometry(r - 0.035, r, 10), mat)));
         for (let i = 0; i < 8; i++) {
-            const spoke = new THREE.Mesh(new THREE.PlaneGeometry(0.04, 1.75), mat);
+            const spoke = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 1.9), mat);
             spoke.rotation.z = (i / 8) * Math.PI * 2;
             splat.add(spoke);
         }
         const n = normal ? normal.clone().normalize() : new THREE.Vector3(0, 0, 1);
-        splat.position.copy(pos).addScaledVector(n, 0.05);
+        splat.position.copy(pos).addScaledVector(n, 0.18);
         splat.lookAt(splat.position.clone().add(n));
+        splat.renderOrder = 10;
         scene.add(splat);
         webSplats.push({ mesh: splat, mat, life: 12 });
     }
@@ -1564,6 +1578,49 @@
     const sharedParticleGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
     const particleMatCache = new Map();
     const MAX_PARTICLES = 180;
+    const clumpGeo = new THREE.IcosahedronGeometry(0.22, 1);
+    const clumpMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', emissive: '#94a3b8', emissiveIntensity: 0.5, roughness: 0.9, flatShading: true });
+    function addGliderClump(e) {
+        if (!e.glider) return;
+        const spot = (e.gliderWebHits % 2 ? -1 : 1) * (1.05 - Math.floor((e.gliderWebHits - 1) / 2) * 0.3);
+        const clump = new THREE.Group();
+        [[0, 0, 1], [0.2, 0.12, 0.65], [-0.18, -0.14, 0.7]].forEach(([x, z, size]) => {
+            const blob = new THREE.Mesh(clumpGeo, clumpMat);
+            blob.position.set(x, 0, z); blob.scale.set(size * 1.3, size * 0.55, size);
+            clump.add(blob);
+        });
+        clump.position.set(spot, 0.14, 0.15); clump.scale.setScalar(0.75); clump.userData.clump = true;
+        e.glider.add(clump);
+        const at = e.glider.getWorldPosition(new THREE.Vector3());
+        spawnBurst(at, '#f97316', 16, 12);
+        spawnBurst(at, '#475569', 12, 5);
+    }
+
+    // Outer parts go first: blade, wing, blade, wing, jet, jet (deck is child 0)
+    const gliderDebris = [];
+    function breakGliderPiece(e) {
+        if (!e.glider) return;
+        if (!e.gliderParts) {
+            const c = e.glider.children.filter(o => !o.userData.clump);
+            e.gliderParts = [c[3], c[1], c[4], c[2], c[5], c[6]].filter(Boolean);
+        }
+        const part = e.gliderParts.shift();
+        if (!part) return;
+        scene.updateMatrixWorld(true);
+        scene.attach(part);
+        spawnBurst(part.position, '#f97316', 10, 10);
+        gliderDebris.push({ mesh: part, life: 1.6, vel: new THREE.Vector3((Math.random() - 0.5) * 8, 4, (Math.random() - 0.5) * 8) });
+    }
+    function updateGliderDebris(dt) {
+        for (let i = gliderDebris.length - 1; i >= 0; i--) {
+            const d = gliderDebris[i];
+            d.life -= dt; d.vel.y -= 22 * dt;
+            d.mesh.position.addScaledVector(d.vel, dt);
+            d.mesh.rotation.x += 7 * dt; d.mesh.rotation.z += 5 * dt;
+            if (d.life <= 0) { scene.remove(d.mesh); gliderDebris.splice(i, 1); }
+        }
+    }
+
     function spawnBurst(pos, color, count = 16, speed = 16) {
         let mat = particleMatCache.get(color);
         if (!mat) {
@@ -1792,40 +1849,53 @@
         ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; g.add(ring);
 
         const cocoon = new THREE.Group();
-        const silkMat = new THREE.MeshBasicMaterial({ color: '#f8fafc', transparent: true, opacity: 0.9 });
-        const silkSoftMat = new THREE.MeshBasicMaterial({ color: '#e2e8f0', transparent: true, opacity: 0.65 });
-        const webNetMat = new THREE.MeshBasicMaterial({ color: '#ffffff', wireframe: true, transparent: true, opacity: 0.55 });
+        const silkMat = new THREE.MeshBasicMaterial({ color: '#f8fafc', transparent: true, opacity: 0.94 });
+        const silkSoftMat = new THREE.MeshBasicMaterial({ color: '#cbd5e1', transparent: true, opacity: 0.58 });
+        const webNetMat = new THREE.MeshBasicMaterial({ color: '#e2e8f0', wireframe: true, transparent: true, opacity: 0.42 });
 
-        // Tight organic silk wrap around torso & arms (no blocky cylinder)
-        const wrapCore = new THREE.Mesh(new THREE.SphereGeometry(0.56 * scale, 10, 8), webNetMat);
-        wrapCore.scale.set(1.05, 1.45, 0.85);
-        wrapCore.position.y = 1.22 * scale;
+        // Tapered silk shroud tightly hugging torso, arms, and upper legs
+        const wrapCore = new THREE.Mesh(new THREE.CylinderGeometry(0.42 * scale, 0.34 * scale, 1.48 * scale, 10, 4, true), webNetMat);
+        wrapCore.position.y = 1.04 * scale;
         cocoon.add(wrapCore);
 
-        // Crisscrossing web bands tightly binding the body
-        for (let i = 0; i < 6; i++) {
-            const hFrac = i / 5;
-            const radius = (0.46 + Math.sin(hFrac * Math.PI) * 0.14) * scale;
+        // Clean horizontal/slightly angled silk binding bands pinning arms to sides
+        const bandData = [
+            { y: 1.56, r: 0.42, rx: Math.PI / 2 + 0.14, ry: 0.18 },
+            { y: 1.32, r: 0.45, rx: Math.PI / 2 - 0.16, ry: -0.22 },
+            { y: 1.08, r: 0.41, rx: Math.PI / 2 + 0.12, ry: 0.3 },
+            { y: 0.78, r: 0.36, rx: Math.PI / 2 - 0.1, ry: -0.15 },
+            { y: 0.46, r: 0.33, rx: Math.PI / 2 + 0.08, ry: 0.1 }
+        ];
+        bandData.forEach((b, i) => {
             const band = new THREE.Mesh(
-                new THREE.TorusGeometry(radius, 0.032 * scale, 5, 16),
+                new THREE.TorusGeometry(b.r * scale, (i % 2 === 0 ? 0.032 : 0.024) * scale, 5, 16),
                 i % 2 === 0 ? silkMat : silkSoftMat
             );
-            band.position.y = (0.68 + hFrac * 1.02) * scale;
-            band.rotation.x = Math.PI / 2 + (i % 2 === 0 ? 0.34 : -0.34);
-            band.rotation.y = (i * 0.55);
+            band.position.y = b.y * scale;
+            band.rotation.x = b.rx;
+            band.rotation.y = b.ry;
             cocoon.add(band);
+        });
+
+        // Subtle diagonal X-strands across chest
+        for (let i = 0; i < 2; i++) {
+            const side = i === 0 ? 1 : -1;
+            const strand = new THREE.Mesh(new THREE.CylinderGeometry(0.018 * scale, 0.022 * scale, 1.15 * scale, 4), silkMat);
+            strand.position.set(0, 1.24 * scale, 0.34 * scale);
+            strand.rotation.z = side * 0.52;
+            cocoon.add(strand);
         }
 
-        // Diagonal crisscrossing silk strands
+        // Ground anchor tethers pinning webbed enemy firmly to the asphalt
         for (let i = 0; i < 4; i++) {
-            const strand = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.022 * scale, 0.022 * scale, 1.38 * scale, 5),
-                silkMat
-            );
-            strand.position.set((i % 2 === 0 ? -0.18 : 0.18) * scale, 1.18 * scale, (i < 2 ? 0.34 : -0.34) * scale);
-            strand.rotation.z = (i % 2 === 0 ? 0.42 : -0.42);
-            strand.rotation.x = (i < 2 ? 0.14 : -0.14);
-            cocoon.add(strand);
+            const ang = (i / 4) * Math.PI * 2 + 0.4;
+            const gx = Math.cos(ang) * 0.92 * scale;
+            const gz = Math.sin(ang) * 0.92 * scale;
+            const tether = new THREE.Mesh(new THREE.CylinderGeometry(0.014 * scale, 0.022 * scale, 1.05 * scale, 4), silkSoftMat);
+            tether.position.set(gx * 0.52, 0.42 * scale, gz * 0.52);
+            tether.lookAt(gx, 0.02, gz);
+            tether.rotateX(Math.PI / 2);
+            cocoon.add(tether);
         }
 
         cocoon.visible = false;
@@ -1854,15 +1924,14 @@
             type === 'ranged' ? 'bg-cyan-400' : 'bg-rose-500';
         const barEl = document.createElement('div');
         barEl.className = 'enemy-bar';
-        if (type === 'boss' || type === 'goblin') barEl.style.display = 'none';
         barEl.innerHTML = `<div class="w-full h-1.5 bg-black/75 rounded-full overflow-hidden border border-white/20"><div class="h-full ${barColor} transition-all duration-100" style="width:100%"></div></div>`;
+        if (type === 'boss' || type === 'goblin') {
+            barEl.style.width = '140px';
+            barEl.insertAdjacentHTML('beforeend', `<div style="position:absolute;left:50%;bottom:calc(100% + 3px);transform:translateX(-50%);white-space:nowrap;font-weight:700;font-size:12px;letter-spacing:.12em;text-transform:uppercase;text-shadow:0 1px 3px #000;color:${type === 'goblin' ? '#86efac' : '#fca5a5'}">${type === 'goblin' ? 'Green Goblin' : 'Armored Rhino'}</div><div style="position:absolute;left:50%;top:100%;transform:translateX(-50%);color:#fbbf24;font-size:12px;text-shadow:0 1px 3px #000">&#9660;</div>`);
+        }
         enemyHudLayer.appendChild(barEl);
-        const rawHp =
-            type === 'boss' ? 1150 :
-            type === 'goblin' ? 880 :
-            type === 'juggernaut' ? 340 :
-            type === 'leaper' ? 80 :
-            type === 'ranged' ? 90 : 125;
+        const rawHp = type === 'boss' ? GAME_CONFIG.bosses.rhino : type === 'goblin' ? GAME_CONFIG.bosses.goblin
+            : (GAME_CONFIG.enemies[type] ?? GAME_CONFIG.enemies.bruiser);
         const baseHp = Math.round(rawHp * ((type === 'boss' || type === 'goblin') ? 1 : diffMult));
         enemies.push({
             type, mesh: g, ring, laser, glider, cocoon, bodyMat, baseColor: bodyHex,
@@ -1870,7 +1939,7 @@
             leftArm, rightArm, leftLeg, rightLeg,
             barEl, fillEl: barEl.firstChild.firstChild, hitFlash: 0, attackAnimTimer: 0,
             pos: new THREE.Vector3(x, startY, z), vel: new THREE.Vector3(),
-            hp: baseHp, maxHp: baseHp, stunTimer: 0, burnTimer: 0, burnTick: 0,
+            hp: baseHp, maxHp: baseHp, stunTimer: 0, webHitCount: 0, burnTimer: 0, burnTick: 0,
             attackTimer: Math.max(0.55, (1.1 + Math.random() * 1.4) / (1 + totalWaveIdx * 0.06)),
             telegraph: 0, flankDir: Math.random() < 0.5 ? 1 : -1,
             speedMult: Math.min(1.9, diffMult), dmgMult: diffMult
@@ -2027,12 +2096,15 @@
 
     function saveProgress(level, score) {
         state.quickSave = { level, score, upgrades: [...new Set([...state.upgrades, state.pendingUpgrade].filter(Boolean))] };
+        // Saved on the upgrade screen before choosing: offer the choice again on load
+        if (state.mode === 'levelcomplete' && !state.pendingUpgrade && document.getElementById('btn-next-level').disabled) state.quickSave.pick = true;
         try { localStorage.setItem(SAVE_KEY, JSON.stringify(state.quickSave)); } catch (e) {}
         updateQuickSaveUI();
     }
 
     function setMode(mode) {
         state.mode = mode;
+        if (mode === 'paused') document.getElementById('btn-pause-save').textContent = 'Quicksave Progress';
         if (mode !== 'playing') sound.updateWind(0);
         if (mode !== 'playing') {
             state.bHoldTimer = state.rHoldTimer = state.kHoldTimer = state.pHoldTimer = 0;
@@ -2064,7 +2136,7 @@
             const saveBtn = document.getElementById('btn-quicksave');
             saveBtn.textContent = 'Quicksave Progress';
             openUpgradePicker();
-            saveBtn.disabled = document.getElementById('btn-next-level').disabled;
+            saveBtn.disabled = false;
             setMode('levelcomplete');
         } else {
             document.exitPointerLock?.();
@@ -2075,6 +2147,9 @@
 
     function resetGame(startLevel = 1, startScore = 0, savedUpgrades = []) {
         state.waveDelay = 0;
+        gliderDebris.forEach(d => scene.remove(d.mesh)); gliderDebris.length = 0;
+        state.pendingUpgrade = null;
+        state.levelStartScore = startScore;
         enemies.forEach(e => { scene.remove(e.mesh); if (e.laser) scene.remove(e.laser); e.barEl.remove(); });
         enemies.length = 0;
         wallCocoons.forEach(w => scene.remove(w.mesh)); wallCocoons.length = 0;
@@ -2237,7 +2312,7 @@
     function meleeAttack() {
         if (!state.grounded || state.attackCooldown > 0) return;
         const target = findNearestEnemy(7.2);
-        state.attackCooldown = 0.24; state.meleeAnimTimer = 0.22; state.meleeStep = (state.meleeStep + 1) % 3;
+        state.attackCooldown = GAME_CONFIG.combat.attackCooldown; state.meleeAnimTimer = 0.22; state.meleeStep = (state.meleeStep + 1) % 3;
         spawnWebSlash(state.pos, state.yaw, state.meleeStep);
         if (target) {
             const dir = target.pos.clone().sub(state.pos).normalize();
@@ -2250,8 +2325,8 @@
     }
 
     function webShot() {
-        if (state.webFluid < 5) { showTrick('LOW WEB FLUID', 0); return; }
-        state.webFluid = Math.max(0, state.webFluid - 5);
+        if (state.webFluid < GAME_CONFIG.combat.webShotCost) { showTrick('LOW WEB FLUID', 0); return; }
+        state.webFluid = Math.max(0, state.webFluid - GAME_CONFIG.combat.webShotCost);
         sound.playThwip();
         const isFire = hasUpgrade('fire_webs');
         const rightOffset = new THREE.Vector3(Math.cos(state.yaw) * 0.34, 1.48, -Math.sin(state.yaw) * 0.34);
@@ -2284,7 +2359,7 @@
         group.position.copy(origin);
         group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
         scene.add(group);
-        projectiles.push({ mesh: group, spiral, isFire, vel: dir.multiplyScalar(150), life: 1.0 });
+        projectiles.push({ mesh: group, spiral, isFire, vel: dir.multiplyScalar(115), life: 1.25 });
     }
 
     function webZip() {
@@ -2354,6 +2429,11 @@
         state.hitStop = 0.04;
         const startPos = e.pos.clone().add(new THREE.Vector3(0, 1.0, 0));
         const body = e.mesh.clone();
+        // Hide any ground-webbed cocoon & rings so no floating white mass is left behind
+        body.children.forEach(c => {
+            if (c.isGroup && c.children.length >= 6) c.visible = false;
+            if (c.isMesh && c.geometry && c.geometry.type === 'RingGeometry') c.visible = false;
+        });
         body.position.copy(startPos);
         scene.add(body);
 
@@ -2397,9 +2477,9 @@
     }
 
     function webYank() {
-        if (state.webFluid < 15) { showTrick('LOW WEB FLUID', 0); return; }
+        if (state.webFluid < GAME_CONFIG.combat.webYankCost) { showTrick('LOW WEB FLUID', 0); return; }
         const target = findNearestEnemy(34); if (!target) return;
-        state.webFluid = Math.max(0, state.webFluid - 15); sound.playThwip();
+        state.webFluid = Math.max(0, state.webFluid - GAME_CONFIG.combat.webYankCost); sound.playThwip();
         const pullDir = state.pos.clone().sub(target.pos).normalize();
         target.vel.copy(pullDir.multiplyScalar(28)); target.vel.y = 6.5; target.stunTimer = Math.max(target.stunTimer, 1.4);
         spawnBurst(target.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), '#f8fafc', 12, 10);
@@ -2407,16 +2487,17 @@
     }
 
     function webBomb() {
-        if (state.webFluid < 35) { showTrick('LOW WEB FLUID', 0); return; }
-        state.webFluid = Math.max(0, state.webFluid - 35); sound.playThwip();
+        if (state.webFluid < GAME_CONFIG.combat.webBombCost) { showTrick('LOW WEB FLUID', 0); return; }
+        state.webFluid = Math.max(0, state.webFluid - GAME_CONFIG.combat.webBombCost); sound.playThwip();
         const center = state.pos.clone().add(new THREE.Vector3(-Math.sin(state.yaw) * 10, 1.2, -Math.cos(state.yaw) * 10));
         spawnBurst(center, '#f8fafc', 36, 20);
         let hitCount = 0;
         const dmg = hasUpgrade('heavy_silk') ? 30 : 20;
         for (const e of [...enemies]) {
             if (e.pos.distanceTo(center) < 12) {
-                const wall = findClosestWallPoint(e.pos, 11);
-                if (wall && e.hp <= 60 && e.type !== 'boss') pinEnemyToWall(e, wall);
+                const closeWall = findClosestWallPoint(e.pos, 3.2);
+                const wall = closeWall || findClosestWallPoint(e.pos, 11);
+                if (e.type !== 'boss' && e.type !== 'goblin' && (closeWall || (wall && e.hp <= 60))) pinEnemyToWall(e, wall);
                 else {
                     e.stunTimer = 3.2;
                     if (hasUpgrade('fire_webs')) e.burnTimer = 3.5;
@@ -2439,8 +2520,8 @@
     }
 
     function venomPunch() {
-        if (state.venom < 35) return;
-        state.venom = Math.max(0, state.venom - 35); state.venomAuraTimer = 0.65; sound.playVenom();
+        if (state.venom < GAME_CONFIG.combat.venomPunchCost) return;
+        state.venom = Math.max(0, state.venom - GAME_CONFIG.combat.venomPunchCost); state.venomAuraTimer = 0.65; sound.playVenom();
         const flash = document.getElementById('venom-flash');
         flash.style.opacity = '1'; setTimeout(() => { flash.style.opacity = '0'; }, 180);
         const radius = hasUpgrade('venom_core') ? 13.75 : 11;
@@ -2451,7 +2532,7 @@
         let hitAny = false;
         for (const e of [...enemies]) {
             if (e.pos.distanceTo(state.pos) < radius) {
-                damageEnemy(e, 65, e.pos.clone().sub(state.pos).normalize(), 22, true); hitAny = true;
+                damageEnemy(e, GAME_CONFIG.combat.venomPunchDamage, e.pos.clone().sub(state.pos).normalize(), 22, true); hitAny = true;
             }
         }
         showTrick(hitAny ? 'VENOM BLAST!' : 'VENOM PUNCH', 180);
@@ -2460,7 +2541,7 @@
     function megaWebBomb() {
         if (state.level < state.megaBombNextLevel) { showTrick(`MEGA BOMB READY LVL ${state.megaBombNextLevel}`, 0); return; }
         if (state.webFluid < 100 || enemies.length === 0) return;
-        state.webFluid = Math.max(0, state.webFluid - 75);
+        state.webFluid = Math.max(0, state.webFluid - GAME_CONFIG.combat.megaBombCost);
         state.megaBombNextLevel = state.level + 1; sound.playThwip();
         const MEGA_RADIUS = 28;
         spawnBurst(state.pos.clone().add(new THREE.Vector3(0, 1.4, 0)), '#38bdf8', 48, 28);
@@ -2485,8 +2566,8 @@
 
     function groundSlam() {
         if (state.grounded || state.slamming) return;
-        if (state.venom < 25) { showTrick('LOW VENOM POWER', 0); return; }
-        state.venom = Math.max(0, state.venom - 25); state.slamming = true; state.isSwinging = false;
+        if (state.venom < GAME_CONFIG.combat.venomSlamCost) { showTrick('LOW VENOM POWER', 0); return; }
+        state.venom = Math.max(0, state.venom - GAME_CONFIG.combat.venomSlamCost); state.slamming = true; state.isSwinging = false;
         webLine.visible = anchorDot.visible = false;
         state.vel.set(state.vel.x * 0.25, -48, state.vel.z * 0.25);
         sound.playVenom(); showTrick('VENOM SLAM!', 80);
@@ -2505,8 +2586,8 @@
     }
 
     function venomDash() {
-        if (state.venom < 20) return;
-        state.venom = Math.max(0, state.venom - 20); state.venomAuraTimer = 0.5;
+        if (state.venom < GAME_CONFIG.combat.venomDashCost) return;
+        state.venom = Math.max(0, state.venom - GAME_CONFIG.combat.venomDashCost); state.venomAuraTimer = 0.5;
         state.isSwinging = false; webLine.visible = anchorDot.visible = false;
         const fwd = new THREE.Vector3(-Math.sin(state.yaw), 0.08, -Math.cos(state.yaw)).normalize();
         state.vel.copy(fwd.multiplyScalar(64)); sound.playVenom();
@@ -2514,24 +2595,24 @@
         spawnVenomLightning(state.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), 8, 4.5);
         const radius = hasUpgrade('venom_core') ? 10.6 : 8.5;
         for (const e of [...enemies]) {
-            if (e.pos.distanceTo(state.pos) < radius) damageEnemy(e, 45, fwd, 7.5, true);
+            if (e.pos.distanceTo(state.pos) < radius) damageEnemy(e, GAME_CONFIG.combat.venomDashDamage, fwd, 7.5, true);
         }
         state.camShake = 0.24; showTrick('VENOM DASH!', 130);
     }
 
     function webStrike() {
-        if (state.webFluid < 14) { showTrick('LOW WEB FLUID', 0); return; }
+        if (state.webFluid < GAME_CONFIG.combat.webStrikeCost) { showTrick('LOW WEB FLUID', 0); return; }
         const target = findNearestEnemy(38); if (!target) return;
         if (!hasLineOfSight(state.pos, target.pos)) return;
-        state.webFluid = Math.max(0, state.webFluid - 14); sound.playThwip();
+        state.webFluid = Math.max(0, state.webFluid - GAME_CONFIG.combat.webStrikeCost); sound.playThwip();
         const dir = target.pos.clone().sub(state.pos).normalize();
         state.pos.copy(target.pos).addScaledVector(dir, -2.4); state.pos.y = Math.max(target.pos.y + 0.2, 1.0);
-        damageEnemy(target, 40, dir, 16, false); showTrick('WEB STRIKE', 120);
+        damageEnemy(target, GAME_CONFIG.combat.webStrikeDamage, dir, 16, false); showTrick('WEB STRIKE', 120);
     }
 
     function dodgeRoll() {
         if (state.dodgeCooldown > 0) return;
-        state.dodgeTimer = 0.4; state.dodgeCooldown = 0.95;
+        state.dodgeTimer = GAME_CONFIG.combat.dodgeDuration; state.dodgeCooldown = GAME_CONFIG.combat.dodgeCooldown;
         const fwd = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
         state.vel.addScaledVector(fwd, state.grounded ? 22 : 28);
         if (state.senseAlert) {
@@ -2560,13 +2641,29 @@
         if (isMobileDevice()) return;
         sound.init(); resetGame(1, 0, []); setMode('playing'); requestLock();
     });
-    document.getElementById('btn-load-save').addEventListener('click', () => {
-        if (!state.quickSave) return;
-        sound.init(); resetGame(state.quickSave.level, state.quickSave.score, state.quickSave.upgrades || []); setMode('playing'); requestLock();
-    });
-    document.getElementById('btn-pause-load').addEventListener('click', () => {
-        if (!state.quickSave) return;
-        sound.init(); resetGame(state.quickSave.level, state.quickSave.score, state.quickSave.upgrades || []); setMode('playing'); requestLock();
+    function loadQuicksave() {
+        const q = state.quickSave;
+        if (!q) return;
+        sound.init();
+        resetGame(q.pick ? q.level - 1 : q.level, q.score, [...(q.upgrades || [])]);
+        renderUpgradeIconsHUD();
+        if (!q.pick) { setMode('playing'); requestLock(); return; }
+        enemies.forEach(e => { scene.remove(e.mesh); if (e.laser) scene.remove(e.laser); e.barEl.remove(); });
+        enemies.length = 0;
+        document.exitPointerLock?.();
+        document.getElementById('lc-title').textContent = `Level ${state.level} Clear`;
+        document.getElementById('lc-sub').textContent = `Pick 1 Upgrade before Level ${q.level}`;
+        document.getElementById('lc-score').textContent = `${state.score.toLocaleString()} PTS`;
+        document.getElementById('btn-quicksave').textContent = 'Quicksave Progress';
+        document.getElementById('btn-quicksave').disabled = false;
+        openUpgradePicker();
+        setMode('levelcomplete');
+    }
+    document.getElementById('btn-load-save').addEventListener('click', loadQuicksave);
+    document.getElementById('btn-pause-load').addEventListener('click', loadQuicksave);
+    document.getElementById('btn-pause-save').addEventListener('click', (e) => {
+        saveProgress(state.level, state.levelStartScore || 0);
+        e.target.textContent = `Quicksaved! (Level ${state.level})`;
     });
     document.getElementById('btn-reset-save').addEventListener('click', () => {
         clearSavedProgress();
@@ -2588,7 +2685,7 @@
             state.webZips = getMaxWebZips();
         }
         enemyProjectiles.forEach(p => scene.remove(p.mesh)); enemyProjectiles.length = 0;
-        sound.init(); state.level++; state.wave = 1; spawnWave(state.level, state.wave); setMode('playing'); requestLock();
+        sound.init(); state.level++; state.wave = 1; state.levelStartScore = state.score; spawnWave(state.level, state.wave); setMode('playing'); requestLock();
     });
     document.getElementById('btn-victory-retry').addEventListener('click', () => {
         sound.init(); resetGame(1, 0, []); setMode('playing'); requestLock();
@@ -2884,6 +2981,7 @@
 
         // Animate rising street steam plumes & pulsing rooftop aviation beacons
         for (const p of steamPlumes) {
+            p.mesh.visible = false;
             const cycle = (time * 0.45 + p.offset) % 1;
             p.mesh.position.y = 0.6 + cycle * 6.5;
             p.mesh.position.x = p.baseX + Math.sin(time * 1.4 + p.offset * 6) * 0.6;
@@ -3098,6 +3196,7 @@
             state.waveDelay -= dt;
             if (state.waveDelay <= 0) spawnWave(state.level, state.wave);
         }
+        updateGliderDebris(dt);
         if (state.hitStop > 0) { state.hitStop -= dt; return; }
 
         state.attackCooldown = Math.max(0, state.attackCooldown - dt);
@@ -3173,10 +3272,10 @@
         if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
         if (moveX !== 0 || moveZ !== 0) {
             const wish = new THREE.Vector3().addScaledVector(fwd, moveZ).addScaledVector(right, moveX).normalize();
-            state.vel.addScaledVector(wish, (state.grounded ? 38 : (state.isSwinging ? 20 : 17)) * dt);
+            state.vel.addScaledVector(wish, (state.grounded ? GAME_CONFIG.physics.groundAccel : (state.isSwinging ? GAME_CONFIG.physics.swingAccel : GAME_CONFIG.physics.airAccel)) * dt);
         }
 
-        state.vel.y += -36 * dt;
+        state.vel.y -= GAME_CONFIG.physics.gravity * dt;
         if (state.isSwinging) {
             const toA = state.anchor.clone().sub(state.pos);
             const dist = toA.length();
@@ -3199,11 +3298,11 @@
             state.vel.multiplyScalar(1 + 0.1 * dt);
         }
         state.vel.multiplyScalar(state.grounded ? (1 - 2.6 * dt) : (1 - 0.10 * dt));
-        if (state.vel.lengthSq() > 68 * 68) state.vel.setLength(68);
+        if (state.vel.lengthSq() > GAME_CONFIG.physics.maxSpeed ** 2) state.vel.setLength(GAME_CONFIG.physics.maxSpeed);
         state.pos.addScaledVector(state.vel, dt);
 
         // Keep Miles inside the playable Harlem city perimeter
-        const CITY_BOUND_X = 205, CITY_BOUND_Z = 275, CITY_MAX_Y = 140;
+        const CITY_BOUND_X = GAME_CONFIG.city.boundX, CITY_BOUND_Z = GAME_CONFIG.city.boundZ, CITY_MAX_Y = GAME_CONFIG.city.maxY;
         let hitBound = false;
         if (state.pos.x < -CITY_BOUND_X) { state.pos.x = -CITY_BOUND_X; state.vel.x = Math.max(0, state.vel.x); hitBound = true; }
         else if (state.pos.x > CITY_BOUND_X) { state.pos.x = CITY_BOUND_X; state.vel.x = Math.min(0, state.vel.x); hitBound = true; }
@@ -3320,25 +3419,34 @@
             }
             let hit = false;
             for (const e of [...enemies]) {
-                if (p.mesh.position.distanceTo(e.pos.clone().add(new THREE.Vector3(0, 1.3, 0))) < ((e.type === 'boss' || e.type === 'goblin') ? 2.4 : 1.5)) {
-                    const stunBonus = hasUpgrade('hp_web') ? 1.0 : 0;
-                    const dmg = (hasUpgrade('heavy_silk') ? 27 : 18) + (p.isFire ? 8 : 0);
-                    if (e.type === 'goblin' && e.hasGlider) {
-                        e.gliderWebHits = (e.gliderWebHits || 0) + 1;
-                        if (e.gliderWebHits >= 3) {
+                if (p.mesh.position.distanceTo(e.pos.clone().add(new THREE.Vector3(0, 1.3, 0))) < (e.type === 'boss' || e.type === 'goblin' ? 2.4 : 1.75)) {
+                    if (e.hasGlider) {
+                        e.gliderWebHits++;
+                        addGliderClump(e);
+                        breakGliderPiece(e);
+                        if (e.gliderWebHits >= GAME_CONFIG.bosses.gliderHits) {
                             e.hasGlider = false;
                             if (e.glider) e.glider.visible = false;
                             e.stunTimer = Math.max(e.stunTimer, 2.5);
-                            spawnBurst(e.pos.clone().add(new THREE.Vector3(0, 0.4, 0)), '#f97316', 28, 18);
-                            sound.playVenom();
-                            showTrick('GLIDER DESTROYED! GOBLIN ON FOOT', 250);
+                            showTrick('GLIDER DESTROYED!', 350);
                         } else {
-                            showTrick(`GLIDER WEBBED (${e.gliderWebHits}/3)`, 60);
+                            showTrick(`GLIDER WEBBED (${e.gliderWebHits}/${GAME_CONFIG.bosses.gliderHits})`, 60);
+                        }
+                    } else {
+                        const stunAdd = hasUpgrade('hp_web') ? 3.2 : 2.2;
+                        e.stunTimer = Math.max(e.stunTimer, stunAdd);
+                        e.webHitCount = (e.webHitCount || 0) + 1;
+                        if (p.isFire) e.burnTimer = 3.5;
+                        const pinHitsNeeded = hasUpgrade('heavy_silk') ? 2 : 3;
+                        const closeWall = findClosestWallPoint(e.pos, 5.5);
+                        if (closeWall && e.webHitCount >= pinHitsNeeded && e.type !== 'boss' && e.type !== 'goblin') {
+                            e.webHitCount = 0;
+                            pinEnemyToWall(e, closeWall);
+                        } else {
+                            const wDmg = hasUpgrade('heavy_silk') ? 18 : 12;
+                            damageEnemy(e, wDmg, p.vel.clone().normalize(), 4, false);
                         }
                     }
-                    e.stunTimer = Math.max(e.stunTimer, 2.2 + stunBonus);
-                    if (p.isFire) e.burnTimer = 3.5;
-                    damageEnemy(e, dmg, p.vel.clone().normalize(), 8, false);
                     hit = true;
                     break;
                 }
@@ -3346,50 +3454,34 @@
             if (!hit) {
                 for (const tc of trafficCars) {
                     if (!tc.mesh.visible) continue;
-                    if (p.mesh.position.distanceTo(tc.mesh.position.clone().add(new THREE.Vector3(0, 0.9, 0))) < 2.8) {
+                    const halfX = tc.axis === 'z' ? 1.5 : 2.6;
+                    const halfZ = tc.axis === 'z' ? 2.6 : 1.5;
+                    if (p.mesh.position.y < 2.2 && Math.abs(p.mesh.position.x - tc.mesh.position.x) < halfX && Math.abs(p.mesh.position.z - tc.mesh.position.z) < halfZ) {
                         tc.webStacks = Math.min(6, tc.webStacks + 1);
-                        for (let s = 0; s < tc.webStacks; s++) {
-                            if (tc.webGroup.children[s]) tc.webGroup.children[s].visible = true;
-                        }
-                        if (tc.webStacks >= 5) {
-                            tc.webLockTimer = 8.0;
-                            tc.speed = 0;
-                            showTrick('CAR WEBBED IN PLACE!', 120);
-                        } else {
-                            showTrick(`CAR WEBBED (${tc.webStacks}/6)`, 35);
-                        }
-                        if (p.isFire) {
-                            tc.burnTimer = Math.max(tc.burnTimer, 1.1);
-                            spawnBurst(p.mesh.position, '#f97316', 18, 12);
-                            showTrick('FIRE WEB IGNITED CAR!', 80);
-                        } else {
-                            spawnBurst(p.mesh.position, '#f8fafc', 10, 8);
-                        }
+                        tc.webLockTimer = 8.0;
+                        tc.webGroup.children.forEach((s, idx) => { s.visible = idx < tc.webStacks; });
+                        if (p.isFire && tc.burnTimer <= 0) tc.burnTimer = 2.4;
+                        spawnWebSplat(p.mesh.position, p.vel.clone().normalize().negate());
                         hit = true;
                         break;
                     }
                 }
             }
+            if (!hit && p.mesh.position.y <= 0.14) {
+                spawnWebSplat(new THREE.Vector3(p.mesh.position.x, 0.14, p.mesh.position.z), new THREE.Vector3(0, 1, 0));
+                hit = true;
+            }
             if (!hit) {
-                if (p.mesh.position.y <= 0.16) {
-                    spawnWebSplat(new THREE.Vector3(p.mesh.position.x, 0.14, p.mesh.position.z), new THREE.Vector3(0, 1, 0));
-                    hit = true;
-                } else {
-                    for (const b of buildings) {
-                        if (p.mesh.position.x > b.minX && p.mesh.position.x < b.maxX && p.mesh.position.z > b.minZ && p.mesh.position.z < b.maxZ && p.mesh.position.y < b.height) {
-                            const dx1 = Math.abs(p.mesh.position.x - b.minX), dx2 = Math.abs(b.maxX - p.mesh.position.x);
-                            const dz1 = Math.abs(p.mesh.position.z - b.minZ), dz2 = Math.abs(b.maxZ - p.mesh.position.z);
-                            const m = Math.min(dx1, dx2, dz1, dz2);
-                            const splatPos = p.mesh.position.clone();
-                            const n = new THREE.Vector3(0, 0, 1);
-                            if (m === dx1) { splatPos.x = b.minX; n.set(-1, 0, 0); }
-                            else if (m === dx2) { splatPos.x = b.maxX; n.set(1, 0, 0); }
-                            else if (m === dz1) { splatPos.z = b.minZ; n.set(0, 0, -1); }
-                            else { splatPos.z = b.maxZ; n.set(0, 0, 1); }
-                            spawnWebSplat(splatPos, n);
-                            hit = true;
-                            break;
-                        }
+                for (const b of buildings) {
+                    const pt = p.mesh.position;
+                    if (pt.x > b.minX && pt.x < b.maxX && pt.z > b.minZ && pt.z < b.maxZ && pt.y < b.height) {
+                        const dx1 = Math.abs(pt.x - b.minX), dx2 = Math.abs(b.maxX - pt.x);
+                        const dz1 = Math.abs(pt.z - b.minZ), dz2 = Math.abs(b.maxZ - pt.z);
+                        const m = Math.min(dx1, dx2, dz1, dz2);
+                        const n = m === dx1 ? new THREE.Vector3(-1, 0, 0) : m === dx2 ? new THREE.Vector3(1, 0, 0) : m === dz1 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 0, 1);
+                        spawnWebSplat(pt, n);
+                        hit = true;
+                        break;
                     }
                 }
             }
@@ -3399,191 +3491,54 @@
             }
         }
 
-        // Enemy projectiles
-        for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
-            const ep = enemyProjectiles[i];
-            ep.life -= dt;
-            ep.mesh.position.addScaledVector(ep.vel, dt);
-            if (ep.mesh.position.distanceTo(state.pos.clone().add(new THREE.Vector3(0, 1.3, 0))) < 1.35) {
-                if (state.dodgeTimer <= 0 && state.camoTimer <= 0) {
-                    state.hp = Math.max(0, state.hp - ep.dmg);
-                    triggerPlayerHurt(ep.vel.clone().normalize(), 8);
-                    if (state.hp <= 0) {
-                        document.exitPointerLock?.();
-                        document.getElementById('final-score').textContent = `${state.score.toLocaleString()} PTS`;
-                        setMode('gameover');
-                    }
-                }
-                spawnBurst(ep.mesh.position, '#22d3ee', 8, 9);
-                scene.remove(ep.mesh);
-                enemyProjectiles.splice(i, 1);
-                continue;
-            }
-            if (ep.life <= 0 || ep.mesh.position.y < 0) {
-                scene.remove(ep.mesh);
-                enemyProjectiles.splice(i, 1);
-            }
-        }
-
-        // Particles, slashes, wall cocoons, pickup orbs
-        for (let i = particles.length - 1; i >= 0; i--) {
-            const pt = particles[i];
-            pt.life -= dt;
-            pt.vel.y -= 22 * dt;
-            pt.mesh.position.addScaledVector(pt.vel, dt);
-            pt.mesh.scale.setScalar(Math.max(0.01, pt.life * 2.2));
-            if (pt.life <= 0) { scene.remove(pt.mesh); particles.splice(i, 1); }
-        }
-        for (let i = slashArcs.length - 1; i >= 0; i--) {
-            const s = slashArcs[i];
-            s.life -= dt;
-            const ratio = Math.max(0, s.life / s.maxLife);
-            s.mesh.rotation.z += s.spinDir * 8 * dt;
-            s.mesh.scale.setScalar(1.25 - ratio * 0.25);
-            s.mats.forEach(m => { m.opacity = ratio * 0.85; });
-            if (s.life <= 0) { freeEffect(s.mesh); slashArcs.splice(i, 1); }
-        }
-        // Animate expanding Venom shockwave rings & electric domes
-        for (let i = venomEffects.length - 1; i >= 0; i--) {
-            const ve = venomEffects[i];
-            ve.life -= dt;
-            const p = 1 - Math.max(0, ve.life / ve.maxLife);
-            const ease = 1 - Math.pow(1 - p, 3);
-            ve.ring.scale.setScalar(0.5 + ease * ve.maxRadius * 0.85);
-            ve.ringMat.opacity = (1 - p) * 0.92;
-            ve.sphere.scale.setScalar(0.6 + ease * ve.maxRadius * 0.52);
-            ve.sphereMat.opacity = (1 - p) * 0.42;
-            if (ve.life <= 0) {
-                scene.remove(ve.ring); ve.ring.geometry.dispose(); ve.ringMat.dispose();
-                scene.remove(ve.sphere); ve.sphere.geometry.dispose(); ve.sphereMat.dispose();
-                venomEffects.splice(i, 1);
-            }
-        }
-        // Animate crackling Venom lightning arcs
-        for (let i = venomArcs.length - 1; i >= 0; i--) {
-            const va = venomArcs[i];
-            va.life -= dt;
-            va.line.material.opacity = Math.max(0, va.life / va.maxLife);
-            if (va.life <= 0) {
-                scene.remove(va.line);
-                va.line.geometry.dispose();
-                va.line.material.dispose();
-                venomArcs.splice(i, 1);
-            }
-        }
-        for (let i = wallCocoons.length - 1; i >= 0; i--) {
-            const wc = wallCocoons[i];
-            wc.life -= dt;
-            if (wc.life <= 0) { scene.remove(wc.mesh); wallCocoons.splice(i, 1); }
-        }
-        // Fade out & clean up web splats
-        for (let i = webSplats.length - 1; i >= 0; i--) {
-            const ws = webSplats[i];
-            ws.life -= dt;
-            if (ws.life < 2.0) ws.mat.opacity = Math.max(0, (ws.life / 2.0) * 0.9);
-            if (ws.life <= 0) { freeEffect(ws.mesh); webSplats.splice(i, 1); }
-        }
-        // Spin, bob, collect & expire Venom pickup orbs
-        for (let i = pickupOrbs.length - 1; i >= 0; i--) {
-            const orb = pickupOrbs[i];
-            orb.life -= dt;
-            orb.mesh.rotation.y += 2.6 * dt;
-            orb.mesh.position.y = 1.1 + Math.sin(time * 3.8 + i) * 0.25;
-            if (orb.mesh.position.distanceTo(state.pos) < 3.2) {
-                state.venom = Math.min(100, state.venom + 22);
-                state.score += 40;
-                sound.playPickup();
-                spawnBurst(orb.mesh.position, '#fbbf24', 10, 8);
-                showTrick('VENOM ORB +22%', 0);
-                scene.remove(orb.mesh);
-                pickupOrbs.splice(i, 1);
-                continue;
-            }
-            if (orb.life <= 0) { scene.remove(orb.mesh); pickupOrbs.splice(i, 1); }
-        }
-        // Animate & expire burning car wrecks after 60s
-        for (let i = burningWrecks.length - 1; i >= 0; i--) {
-            const bw = burningWrecks[i];
-            bw.life -= dt;
-            const ratio = Math.max(0, bw.life / bw.maxLife);
-            bw.flameMesh.scale.set(0.8 + Math.sin(time * 16 + i) * 0.2, 0.7 + Math.sin(time * 22 + i) * 0.3, 0.8 + Math.cos(time * 14 + i) * 0.2);
-            bw.flameMat.opacity = 0.85 * ratio;
-            bw.smokeMesh.position.y = 2.2 + ((time * 1.4 + i) % 2.4);
-            bw.smokeMat.opacity = 0.45 * ratio;
-            if (bw.life <= 0) { scene.remove(bw.mesh); burningWrecks.splice(i, 1); }
-        }
-        // Animate enemies flying into the building wall with a taut silk tether before cocooning
+        // Advance Web-to-Wall pin flight animations
         for (let i = webPinAnimations.length - 1; i >= 0; i--) {
             const wp = webPinAnimations[i];
             wp.t += dt / wp.duration;
             const p = Math.min(1, wp.t);
-            const ease = p * p;
+            const ease = 1 - Math.pow(1 - p, 2);
             wp.body.position.lerpVectors(wp.startPos, wp.targetPos, ease);
-            wp.body.position.y += Math.sin(p * Math.PI) * 1.4;
-            wp.body.rotation.x += 12 * dt;
-            wp.body.rotation.z += 9 * dt;
-
             const toWall = wp.targetPos.clone().sub(wp.body.position);
-            const segLen = Math.max(0.1, toWall.length());
+            const len = Math.max(0.05, toWall.length());
             wp.line.position.copy(wp.body.position).addScaledVector(toWall, 0.5);
-            wp.line.scale.set(1, segLen, 1);
+            wp.line.scale.set(1, len, 1);
             wp.line.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), toWall.normalize());
-
             if (p >= 1) {
-                const cocoon = new THREE.Group();
-                const splatMat = new THREE.MeshBasicMaterial({ color: '#f8fafc', transparent: true, opacity: 0.9, side: THREE.DoubleSide });
-                const splatNetMat = new THREE.MeshBasicMaterial({ color: '#e2e8f0', wireframe: true, transparent: true, opacity: 0.72 });
-                // Organic messy radial wall splat & crisscrossing anchor strands
-                const splatRing = new THREE.Mesh(new THREE.RingGeometry(0.35, 1.45, 11), splatNetMat);
-                splatRing.position.z = 0.04;
-                cocoon.add(splatRing);
-                for (let s = 0; s < 10; s++) {
-                    const ang = (s / 10) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
-                    const sLen = 1.4 + Math.random() * 1.3;
-                    const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.028, sLen, 4), splatMat);
-                    spoke.position.set(Math.cos(ang) * (sLen * 0.42), Math.sin(ang) * (sLen * 0.42), 0.08);
-                    spoke.rotation.z = ang - Math.PI / 2;
-                    cocoon.add(spoke);
-                }
-                const pinnedBody = wp.body;
-                pinnedBody.position.set(0, -1.05, 0.28);
-                pinnedBody.rotation.set(0, 0, (Math.random() - 0.5) * 0.45);
-                cocoon.add(pinnedBody);
-                // Crisscrossing silk bands pinning torso against wall
-                for (let b = 0; b < 4; b++) {
-                    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 2.2 + Math.random() * 0.7, 4), splatMat);
-                    band.position.set(0, (Math.random() - 0.5) * 0.9, 0.52);
-                    band.rotation.z = Math.PI / 2 + (Math.random() - 0.5) * 0.85;
-                    cocoon.add(band);
-                }
-                cocoon.position.copy(wp.targetPos).addScaledVector(wp.normal, 0.2);
-                cocoon.lookAt(wp.targetPos.clone().add(wp.normal));
-                scene.add(cocoon);
-                wallCocoons.push({ mesh: cocoon, life: 18 });
-                spawnBurst(wp.targetPos, '#f8fafc', 22, 14);
-                sound.playHit(true);
-                state.camShake = Math.max(state.camShake, 0.18);
                 scene.remove(wp.line);
+                if (wp.line.geometry) wp.line.geometry.dispose();
+                if (wp.line.material) wp.line.material.dispose();
+                const cocoonGroup = new THREE.Group();
+                cocoonGroup.position.copy(wp.targetPos);
+                cocoonGroup.lookAt(wp.targetPos.clone().add(wp.normal));
+                const silkMat = new THREE.MeshBasicMaterial({ color: '#f8fafc', transparent: true, opacity: 0.9 });
+                const shell = new THREE.Mesh(new THREE.SphereGeometry(1.05, 8, 8), new THREE.MeshBasicMaterial({ color: '#e2e8f0', wireframe: true, transparent: true, opacity: 0.6 }));
+                shell.scale.set(0.85, 1.3, 0.5);
+                cocoonGroup.add(shell);
+                for (let s = 0; s < 6; s++) {
+                    const ang = (s / 6) * Math.PI * 2;
+                    const strand = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, 2.2, 4), silkMat);
+                    strand.position.set(Math.cos(ang) * 0.9, Math.sin(ang) * 0.9, 0.08);
+                    strand.rotation.z = ang - Math.PI / 2;
+                    cocoonGroup.add(strand);
+                }
+                wp.body.position.set(0, -1.05, 0.28);
+                wp.body.rotation.set(0, 0, 0);
+                cocoonGroup.add(wp.body);
+                scene.add(cocoonGroup);
+                wallCocoons.push({ mesh: cocoonGroup, life: 30 });
+                spawnBurst(wp.targetPos, '#f8fafc', 16, 10);
                 webPinAnimations.splice(i, 1);
             }
         }
 
-        // Enemy AI & Spider-Sense detection
+        // Enemy AI, physics, attacks & overhead markers
         let anyEnemyThreat = false;
-        const boss = enemies.find(x => x.type === 'boss' || x.type === 'goblin');
-        const bossHud = document.getElementById('boss-hud');
-        if (boss) {
-            bossHud.classList.remove('hidden');
-            const labelEl = bossHud.querySelector('span');
-            if (labelEl) labelEl.textContent = boss.type === 'goblin' ? (boss.hasGlider ? 'Green Goblin (Glider)' : 'Green Goblin (On Foot)') : 'Armored Rhino';
-            const pct = Math.max(0, Math.round((boss.hp / boss.maxHp) * 100));
-            document.getElementById('boss-hp-text').textContent = `${pct}%`;
-            document.getElementById('boss-hp-bar').style.width = `${pct}%`;
-        } else {
-            bossHud.classList.add('hidden');
-        }
-
         for (const e of [...enemies]) {
+            const toPlayer = state.pos.clone().sub(e.pos);
+            const horizDist = Math.hypot(toPlayer.x, toPlayer.z);
+            const dirToPlayer = horizDist > 0.001 ? new THREE.Vector3(toPlayer.x / horizDist, 0, toPlayer.z / horizDist) : new THREE.Vector3(0, 0, 1);
+            const canSee = state.camoTimer <= 0 && hasLineOfSight(e.pos, state.pos);
+
             if (e.hitFlash > 0) {
                 e.hitFlash -= dt;
                 e.bodyMat.emissive.set('#ffffff');
@@ -3596,7 +3551,6 @@
             if (e.burnTimer > 0) {
                 e.burnTimer -= dt;
                 e.burnTick += dt;
-                if (Math.random() < 0.35) spawnBurst(e.pos.clone().add(new THREE.Vector3(0, 1.2, 0)), '#f97316', 1, 5);
                 if (e.burnTick >= 0.5) {
                     e.burnTick = 0;
                     damageEnemy(e, 4, new THREE.Vector3(0, 1, 0), 0, false);
@@ -3605,158 +3559,118 @@
             }
 
             if (e.stunTimer > 0) {
-                e.stunTimer = Math.max(0, e.stunTimer - dt);
-                if (!e.cocoon.visible) {
-                    e.cocoon.visible = true;
-                    e.cocoon.scale.set(0.25, 0.25, 0.25);
-                }
-                // Quick snap-in wrap + subtle struggling shiver while webbed down
-                const sX = THREE.MathUtils.lerp(e.cocoon.scale.x, 1.0, Math.min(1, 16 * dt));
-                const sY = THREE.MathUtils.lerp(e.cocoon.scale.y, 1.0, Math.min(1, 16 * dt));
-                const sZ = THREE.MathUtils.lerp(e.cocoon.scale.z, 1.0, Math.min(1, 16 * dt));
-                e.cocoon.scale.set(sX, sY, sZ);
-                const struggle = Math.sin(time * 22 + e.flankDir * 4);
-                e.cocoon.rotation.z = struggle * 0.08;
-                e.cocoon.rotation.y = Math.cos(time * 16 + e.flankDir * 2) * 0.06;
-                e.leftArm.rotation.x = THREE.MathUtils.lerp(e.leftArm.rotation.x, -0.35 + struggle * 0.14, 14 * dt);
-                e.rightArm.rotation.x = THREE.MathUtils.lerp(e.rightArm.rotation.x, -0.35 - struggle * 0.14, 14 * dt);
-                e.leftLeg.rotation.x = THREE.MathUtils.lerp(e.leftLeg.rotation.x, struggle * 0.1, 12 * dt);
-                e.rightLeg.rotation.x = THREE.MathUtils.lerp(e.rightLeg.rotation.x, -struggle * 0.1, 12 * dt);
+                e.stunTimer -= dt;
+                e.cocoon.visible = true;
+                e.cocoon.rotation.set(0, 0, 0);
+                e.cocoon.scale.set(1, 1, 1);
+                e.leftArm.rotation.z = THREE.MathUtils.lerp(e.leftArm.rotation.z, 0.45, 10 * dt);
+                e.rightArm.rotation.z = THREE.MathUtils.lerp(e.rightArm.rotation.z, -0.45, 10 * dt);
+                e.vel.x *= Math.max(0, 1 - 6 * dt);
+                e.vel.z *= Math.max(0, 1 - 6 * dt);
                 if (e.laser) e.laser.material.opacity = 0;
-                e.vel.y -= 28 * dt;
-                e.pos.addScaledVector(e.vel, dt);
-                if (e.pos.y < 0) { e.pos.y = 0; e.vel.y = 0; }
-                e.vel.multiplyScalar(1 - 6 * dt);
+                e.ring.material.opacity = 0;
             } else {
                 e.cocoon.visible = false;
                 e.cocoon.rotation.set(0, 0, 0);
                 e.cocoon.scale.set(1, 1, 1);
+                e.leftArm.rotation.z = THREE.MathUtils.lerp(e.leftArm.rotation.z, 0, 10 * dt);
+                e.rightArm.rotation.z = THREE.MathUtils.lerp(e.rightArm.rotation.z, 0, 10 * dt);
 
-                const toPlayer = state.pos.clone().sub(e.pos);
-                const horizDist = Math.hypot(toPlayer.x, toPlayer.z);
-                const dirToPlayer = horizDist > 0.01 ? new THREE.Vector3(toPlayer.x / horizDist, 0, toPlayer.z / horizDist) : new THREE.Vector3(0, 0, 1);
-                const canSee = state.camoTimer <= 0 && hasLineOfSight(e.pos, state.pos);
-
-                const isAirGoblin = e.type === 'goblin' && e.hasGlider;
-                if ((isAirGoblin && state.camoTimer <= 0) || (horizDist < 95 && (canSee || (state.camoTimer <= 0 && horizDist < 42)))) {
-                    let chaseDir = dirToPlayer.clone();
-                    if (!canSee && horizDist > 6 && !isAirGoblin) {
-                        const perp = new THREE.Vector3(-dirToPlayer.z * e.flankDir, 0, dirToPlayer.x * e.flankDir);
-                        chaseDir.addScaledVector(perp, 0.55).normalize();
-                    }
-                    e.mesh.rotation.y = Math.atan2(chaseDir.x, chaseDir.z);
-                    if (isAirGoblin) {
-                        // Aggressive map-wide glider chase matching Miles's altitude + fast pumpkin bomb volleys
-                        const targetHoverY = Math.max(6.5, Math.min(state.pos.y + 5.0, 48)) + Math.sin(time * 2.4) * 1.1;
-                        e.pos.y = THREE.MathUtils.lerp(e.pos.y, targetHoverY, 2.8 * dt);
-                        const flySpd = horizDist > 35 ? 15.5 : 11.5;
-                        if (horizDist > 14) {
-                            e.vel.x = THREE.MathUtils.lerp(e.vel.x, chaseDir.x * flySpd, 5 * dt);
-                            e.vel.z = THREE.MathUtils.lerp(e.vel.z, chaseDir.z * flySpd, 5 * dt);
-                        } else {
-                            const orbit = new THREE.Vector3(-dirToPlayer.z * e.flankDir, 0, dirToPlayer.x * e.flankDir);
-                            e.vel.x = THREE.MathUtils.lerp(e.vel.x, orbit.x * 8.5, 5 * dt);
-                            e.vel.z = THREE.MathUtils.lerp(e.vel.z, orbit.z * 8.5, 5 * dt);
-                        }
-                        e.vel.y = 0;
-                        e.attackTimer -= dt;
-                        if (e.attackTimer <= 0.45) anyEnemyThreat = true;
-                        if (e.attackTimer <= 0 && canSee) {
-                            e.attackTimer = horizDist < 28 ? 1.55 : 2.1;
+                const shouldChase = state.camoTimer <= 0 && horizDist < 120;
+                if (shouldChase) {
+                    e.mesh.rotation.y = Math.atan2(dirToPlayer.x, dirToPlayer.z);
+                    e.attackTimer -= dt;
+                    if (e.type === 'goblin' && e.hasGlider) {
+                        const targetY = Math.max(6.5, state.pos.y + 6.5);
+                        e.pos.y = THREE.MathUtils.lerp(e.pos.y, targetY, 2.5 * dt);
+                        const orbit = new THREE.Vector3(-dirToPlayer.z * e.flankDir, 0, dirToPlayer.x * e.flankDir);
+                        e.vel.x = THREE.MathUtils.lerp(e.vel.x, orbit.x * 11 + dirToPlayer.x * (horizDist > 22 ? 6 : -3), 3 * dt);
+                        e.vel.z = THREE.MathUtils.lerp(e.vel.z, orbit.z * 11 + dirToPlayer.z * (horizDist > 22 ? 6 : -3), 3 * dt);
+                        if (e.attackTimer <= 0) {
+                            e.attackTimer = 2.0;
                             e.attackAnimTimer = 0.25;
-                            const volley = horizDist < 28 ? [-0.18, 0, 0.18] : [0];
-                            for (const ang of volley) {
-                                const bomb = new THREE.Mesh(
-                                    new THREE.SphereGeometry(0.46, 10, 10),
-                                    new THREE.MeshBasicMaterial({ color: '#f97316' })
-                                );
-                                bomb.position.copy(e.pos).add(new THREE.Vector3(0, 1.8, 0));
-                                const aimDir = state.pos.clone().add(new THREE.Vector3(0, 1.0, 0)).sub(bomb.position).normalize();
-                                if (ang !== 0) aimDir.applyAxisAngle(new THREE.Vector3(0, 1, 0), ang);
-                                scene.add(bomb);
-                                enemyProjectiles.push({ mesh: bomb, vel: aimDir.multiplyScalar(volley.length > 1 ? 36 : 40), dmg: 16, life: 3.6 });
-                            }
-                            sound.playThwip();
+                            const aim = state.pos.clone().add(new THREE.Vector3(0, 1.0, 0)).sub(e.pos).normalize();
+                            [-0.18, 0, 0.18].forEach(spread => {
+                                const d = aim.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), spread);
+                                const b = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), new THREE.MeshBasicMaterial({ color: '#f97316' }));
+                                b.position.copy(e.pos).add(new THREE.Vector3(0, 1.2, 0));
+                                scene.add(b);
+                                enemyProjectiles.push({ mesh: b, vel: d.multiplyScalar(28), life: 3.5, dmg: Math.round(11 * e.dmgMult) });
+                            });
                         }
-                    } else if (e.type === 'ranged' && canSee && horizDist > 9 && horizDist < 28) {
-                        e.vel.x *= (1 - 6 * dt);
-                        e.vel.z *= (1 - 6 * dt);
-                        e.attackTimer -= dt;
+                        if (e.attackTimer < 0.55) anyEnemyThreat = true;
+                    } else if (e.type === 'ranged') {
+                        const moveSpd = horizDist < 12 ? -4.5 : (horizDist > 24 || !canSee ? 6.5 : 0);
+                        e.vel.x = THREE.MathUtils.lerp(e.vel.x, dirToPlayer.x * moveSpd, 4 * dt);
+                        e.vel.z = THREE.MathUtils.lerp(e.vel.z, dirToPlayer.z * moveSpd, 4 * dt);
                         if (e.laser) {
-                            const start = e.pos.clone().add(new THREE.Vector3(0, 1.4, 0));
-                            const end = state.pos.clone().add(new THREE.Vector3(0, 1.2, 0));
-                            e.laser.geometry.setFromPoints([start, end]);
-                            e.laser.material.opacity = e.attackTimer < 0.65 ? 0.85 : 0.28;
+                            const showLaser = canSee && e.attackTimer < 0.65;
+                            e.laser.material.opacity = showLaser ? 0.7 : 0;
+                            if (showLaser) {
+                                anyEnemyThreat = true;
+                                e.laser.geometry.setFromPoints([
+                                    e.pos.clone().add(new THREE.Vector3(0, 1.4, 0)),
+                                    state.pos.clone().add(new THREE.Vector3(0, 1.2, 0))
+                                ]);
+                            }
                         }
-                        if (e.attackTimer <= 0.45) anyEnemyThreat = true;
-                        if (e.attackTimer <= 0) {
-                            e.attackTimer = 1.9;
+                        if (canSee && e.attackTimer <= 0) {
+                            e.attackTimer = 2.2 / e.speedMult;
                             e.attackAnimTimer = 0.25;
-                            const bolt = new THREE.Mesh(
-                                new THREE.SphereGeometry(0.28, 8, 8),
-                                new THREE.MeshBasicMaterial({ color: '#00e5ff' })
-                            );
-                            bolt.position.copy(e.pos).add(new THREE.Vector3(0, 1.4, 0));
-                            const aimDir = state.pos.clone().add(new THREE.Vector3(0, 1.1, 0)).sub(bolt.position).normalize();
-                            scene.add(bolt);
-                            enemyProjectiles.push({ mesh: bolt, vel: aimDir.multiplyScalar(36), dmg: Math.round(11 * e.dmgMult), life: 2.6 });
-                            sound.playThwip();
+                            const aim = state.pos.clone().add(new THREE.Vector3(0, 1.15, 0)).sub(e.pos.clone().add(new THREE.Vector3(0, 1.4, 0))).normalize();
+                            const b = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), new THREE.MeshBasicMaterial({ color: '#00e5ff' }));
+                            b.position.copy(e.pos).add(new THREE.Vector3(0, 1.4, 0));
+                            scene.add(b);
+                            enemyProjectiles.push({ mesh: b, vel: aim.multiplyScalar(32), life: 3.0, dmg: Math.round(9 * e.dmgMult) });
                         }
-                    } else if (canSee && horizDist < (e.type === 'boss' ? 6.2 : 4.2)) {
-                        e.attackTimer -= dt;
-                        if (e.attackTimer <= 0.4) {
-                            anyEnemyThreat = true;
-                            e.telegraph = Math.min(1, e.telegraph + dt * 3);
-                            e.ring.material.opacity = 0.65 * e.telegraph;
-                        }
-                        if (e.attackTimer <= 0) {
-                            e.attackTimer = e.type === 'boss' ? 1.35 : (e.type === 'bruiser' ? 1.65 : 1.15);
-                            e.telegraph = 0;
-                            e.ring.material.opacity = 0;
-                            e.attackAnimTimer = 0.25;
-                            if (state.dodgeTimer <= 0 && state.camoTimer <= 0 && state.pos.distanceTo(e.pos) < (e.type === 'boss' ? 6.5 : 4.4)) {
-                                const hitDmg = Math.round((e.type === 'boss' ? 24 : (e.type === 'juggernaut' ? 18 : 12)) * e.dmgMult);
-                                state.hp = Math.max(0, state.hp - hitDmg);
-                                triggerPlayerHurt(dirToPlayer, e.type === 'boss' ? 14 : 9);
-                                if (state.hp <= 0) {
-                                    document.exitPointerLock?.();
-                                    document.getElementById('final-score').textContent = `${state.score.toLocaleString()} PTS`;
-                                    setMode('gameover');
+                    } else {
+                        const spd = (e.type === 'leaper' ? 11.5 : e.type === 'boss' ? 8.8 : e.type === 'juggernaut' ? 6.2 : 7.8) * e.speedMult;
+                        const reach = e.type === 'boss' ? 4.2 : e.type === 'juggernaut' ? 3.2 : 2.6;
+                        if (horizDist > reach) {
+                            e.vel.x = THREE.MathUtils.lerp(e.vel.x, dirToPlayer.x * spd, 4.5 * dt);
+                            e.vel.z = THREE.MathUtils.lerp(e.vel.z, dirToPlayer.z * spd, 4.5 * dt);
+                        } else {
+                            e.vel.x *= Math.max(0, 1 - 6 * dt);
+                            e.vel.z *= Math.max(0, 1 - 6 * dt);
+                            if (e.attackTimer < 0.45) { anyEnemyThreat = true; e.ring.material.opacity = 0.65; }
+                            else e.ring.material.opacity = 0;
+                            if (e.attackTimer <= 0) {
+                                e.attackTimer = (e.type === 'boss' ? 1.4 : 1.65) / e.speedMult;
+                                e.attackAnimTimer = 0.25;
+                                e.ring.material.opacity = 0;
+                                if (state.dodgeTimer <= 0 && Math.abs(state.pos.y - e.pos.y) < 3.0) {
+                                    const dmg = Math.round((e.type === 'boss' ? 18 : e.type === 'juggernaut' ? 14 : 9) * e.dmgMult);
+                                    state.hp = Math.max(0, state.hp - dmg);
+                                    triggerPlayerHurt(dirToPlayer, e.type === 'boss' ? 16 : 9);
+                                    if (state.hp <= 0) {
+                                        document.exitPointerLock?.();
+                                        document.getElementById('final-score').textContent = `${state.score.toLocaleString()} PTS`;
+                                        setMode('gameover');
+                                    }
                                 }
                             }
                         }
-                    } else {
-                        if (e.laser) e.laser.material.opacity = 0;
-                        e.telegraph = Math.max(0, e.telegraph - dt * 1.5);
-                        e.ring.material.opacity = 0;
-                        const spd = (e.type === 'leaper' ? 14.0 : (e.type === 'juggernaut' ? 7.6 : 10.6)) * e.speedMult;
-                        e.vel.x = THREE.MathUtils.lerp(e.vel.x, chaseDir.x * spd, 7 * dt);
-                        e.vel.z = THREE.MathUtils.lerp(e.vel.z, chaseDir.z * spd, 7 * dt);
-                        if (e.type === 'leaper' && e.pos.y <= 0.05 && (state.pos.y - e.pos.y > 2.2 || horizDist > 12) && Math.random() < 1.8 * dt) {
-                            e.vel.y = 14.5;
-                        }
                     }
                 } else {
+                    e.vel.x *= Math.max(0, 1 - 4 * dt);
+                    e.vel.z *= Math.max(0, 1 - 4 * dt);
                     if (e.laser) e.laser.material.opacity = 0;
-                    e.telegraph = 0;
                     e.ring.material.opacity = 0;
-                    e.vel.x *= (1 - 4 * dt);
-                    e.vel.z *= (1 - 4 * dt);
                 }
+            }
 
-                if (e.type === 'goblin' && e.hasGlider) {
-                    e.pos.addScaledVector(e.vel, dt);
-                } else {
-                    e.vel.y -= 28 * dt;
-                    e.pos.addScaledVector(e.vel, dt);
-                    let eFloorY = 0;
-                    for (const b of buildings) {
-                        if (e.pos.x > b.minX - 0.7 && e.pos.x < b.maxX + 0.7 && e.pos.z > b.minZ - 0.7 && e.pos.z < b.maxZ + 0.7 && e.pos.y >= b.height - 1.2) {
-                            eFloorY = Math.max(eFloorY, b.height + 0.5);
-                        }
+            if (e.type === 'goblin' && e.hasGlider) {
+                e.pos.addScaledVector(e.vel, dt);
+            } else {
+                e.vel.y -= GAME_CONFIG.physics.enemyGravity * dt;
+                e.pos.addScaledVector(e.vel, dt);
+                let eFloorY = 0;
+                for (const b of buildings) {
+                    if (e.pos.x > b.minX - 0.7 && e.pos.x < b.maxX + 0.7 && e.pos.z > b.minZ - 0.7 && e.pos.z < b.maxZ + 0.7 && e.pos.y >= b.height - 1.2) {
+                        eFloorY = Math.max(eFloorY, b.height + 0.5);
                     }
-                    if (e.pos.y < eFloorY) { e.pos.y = eFloorY; e.vel.y = 0; }
                 }
+                if (e.pos.y < eFloorY) { e.pos.y = eFloorY; e.vel.y = 0; }
             }
             // Prevent enemies from passing through building walls
             for (const b of buildings) {
@@ -3820,9 +3734,18 @@
                 e.leftArm.rotation.x = THREE.MathUtils.lerp(e.leftArm.rotation.x, -stride * 0.7, 8 * dt);
             }
             e.mesh.position.copy(e.pos);
+            if (e.hasGlider && e.gliderWebHits > 0) {
+                e.smokeTimer = (e.smokeTimer || 0) - dt;
+                if (e.smokeTimer <= 0) {
+                    const h = e.gliderWebHits;
+                    e.smokeTimer = Math.max(0.1, 0.6 - h * 0.085);
+                    spawnBurst(e.pos, '#475569', 1 + h, 3);
+                    if (h >= 4) spawnBurst(e.pos, '#f97316', h - 3, 7);
+                }
+            }
             e.fillEl.style.width = `${Math.max(0, (e.hp / e.maxHp) * 100)}%`;
 
-            const projPos = e.pos.clone().add(new THREE.Vector3(0, e.type === 'boss' ? 4.4 : 2.3, 0)).project(camera);
+            const projPos = e.pos.clone().add(new THREE.Vector3(0, e.type === 'boss' ? 4.4 : e.type === 'goblin' ? 3.8 : 2.3, 0)).project(camera);
             if (projPos.z < 1 && projPos.x >= -1.05 && projPos.x <= 1.05 && projPos.y >= -1.05 && projPos.y <= 1.05) {
                 const sx = (projPos.x * 0.5 + 0.5) * window.innerWidth;
                 const sy = (-projPos.y * 0.5 + 0.5) * window.innerHeight;
@@ -3853,6 +3776,173 @@
         const arrowHtml = state._offscreenArrows ? state._offscreenArrows.join('') : '';
         if (arrowHtml !== state.arrowHtml) { offscreenLayer.innerHTML = arrowHtml; state.arrowHtml = arrowHtml; }
         state._offscreenArrows = [];
+
+        // Animate & fade out Venom shockwaves
+        for (let i = venomEffects.length - 1; i >= 0; i--) {
+            const ve = venomEffects[i];
+            ve.life -= dt;
+            const t = 1 - Math.max(0, ve.life / ve.maxLife);
+            ve.ring.scale.setScalar(1 + t * (ve.maxRadius * 0.85));
+            ve.ringMat.opacity = Math.max(0, (1 - t) * 0.92);
+            ve.sphere.scale.setScalar(1 + t * (ve.maxRadius * 0.65));
+            ve.sphereMat.opacity = Math.max(0, (1 - t) * 0.42);
+            if (ve.life <= 0) {
+                scene.remove(ve.ring); ve.ring.geometry.dispose(); ve.ringMat.dispose();
+                scene.remove(ve.sphere); ve.sphere.geometry.dispose(); ve.sphereMat.dispose();
+                venomEffects.splice(i, 1);
+            }
+        }
+
+        // Animate & fade out Venom lightning arcs
+        for (let i = venomArcs.length - 1; i >= 0; i--) {
+            const va = venomArcs[i];
+            va.life -= dt;
+            va.line.material.opacity = Math.max(0, va.life / va.maxLife);
+            if (va.life <= 0) {
+                scene.remove(va.line); va.line.geometry.dispose(); va.line.material.dispose();
+                venomArcs.splice(i, 1);
+            }
+        }
+
+        // Animate & fade out burst particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const pt = particles[i];
+            pt.life -= dt;
+            pt.vel.y -= 26 * dt;
+            pt.mesh.position.addScaledVector(pt.vel, dt);
+            pt.mesh.rotation.x += 8 * dt;
+            pt.mesh.rotation.y += 6 * dt;
+            if (pt.life <= 0) {
+                scene.remove(pt.mesh);
+                particles.splice(i, 1);
+            }
+        }
+
+        // Animate & fade out melee web slash arcs
+        for (let i = slashArcs.length - 1; i >= 0; i--) {
+            const s = slashArcs[i];
+            s.life -= dt;
+            const alpha = Math.max(0, s.life / s.maxLife);
+            s.mesh.rotation.z += s.spinDir * 10 * dt;
+            s.mats.forEach(m => { m.opacity = alpha; });
+            if (s.life <= 0) {
+                freeEffect(s.mesh);
+                slashArcs.splice(i, 1);
+            }
+        }
+
+        // Animate & expire burning car wrecks
+        for (let i = burningWrecks.length - 1; i >= 0; i--) {
+            const bw = burningWrecks[i];
+            bw.life -= dt;
+            const flicker = 0.75 + Math.sin(time * 18 + i) * 0.25;
+            bw.flameMesh.scale.set(flicker, 0.8 + Math.random() * 0.4, flicker);
+            bw.smokeMesh.position.y = 2.0 + ((time * 1.6 + i) % 2.4);
+            bw.smokeMat.opacity = Math.max(0, 0.45 * (bw.life / bw.maxLife));
+            if (bw.life <= 0) {
+                scene.remove(bw.mesh);
+                burningWrecks.splice(i, 1);
+            }
+        }
+
+        // Fade out & clean up web splats
+        for (let i = webSplats.length - 1; i >= 0; i--) {
+            const ws = webSplats[i];
+            ws.life -= dt;
+            if (ws.life < 2.0) ws.mat.opacity = Math.max(0, (ws.life / 2.0) * 0.94);
+            if (ws.life <= 0) {
+                freeEffect(ws.mesh);
+                webSplats.splice(i, 1);
+            }
+        }
+
+        // Animate & collect Venom pickup orbs
+        for (let i = pickupOrbs.length - 1; i >= 0; i--) {
+            const orb = pickupOrbs[i];
+            orb.life -= dt;
+            orb.mesh.rotation.y += 3.2 * dt;
+            orb.mesh.position.y += Math.sin(time * 4 + i) * 0.4 * dt;
+            if (orb.mesh.position.distanceTo(state.pos.clone().add(new THREE.Vector3(0, 1.1, 0))) < 2.6) {
+                state.venom = Math.min(100, state.venom + 22);
+                sound.playPickup();
+                spawnBurst(orb.mesh.position, '#fbbf24', 10, 8);
+                scene.remove(orb.mesh);
+                if (orb.mesh.geometry) orb.mesh.geometry.dispose();
+                if (orb.mesh.material) orb.mesh.material.dispose();
+                pickupOrbs.splice(i, 1);
+                continue;
+            }
+            if (orb.life <= 0) {
+                scene.remove(orb.mesh);
+                if (orb.mesh.geometry) orb.mesh.geometry.dispose();
+                if (orb.mesh.material) orb.mesh.material.dispose();
+                pickupOrbs.splice(i, 1);
+            }
+        }
+
+        // Expire old wall cocoons
+        for (let i = wallCocoons.length - 1; i >= 0; i--) {
+            wallCocoons[i].life -= dt;
+            if (wallCocoons[i].life <= 0) {
+                scene.remove(wallCocoons[i].mesh);
+                wallCocoons.splice(i, 1);
+            }
+        }
+
+        // Update enemy projectiles (Ranged Shocker bolts & Green Goblin pumpkin bombs)
+        for (let i = enemyProjectiles.length - 1; i >= 0; i--) {
+            const ep = enemyProjectiles[i];
+            ep.life -= dt;
+            ep.mesh.position.addScaledVector(ep.vel, dt);
+            let remove = ep.life <= 0 || ep.mesh.position.y <= 0.1;
+
+            if (!remove && state.camoTimer <= 0 && ep.mesh.position.distanceTo(state.pos.clone().add(new THREE.Vector3(0, 1.15, 0))) < 1.55) {
+                if (state.dodgeTimer <= 0) {
+                    state.hp = Math.max(0, state.hp - ep.dmg);
+                    triggerPlayerHurt(ep.vel.clone().normalize(), 8);
+                    spawnBurst(ep.mesh.position, '#f97316', 10, 10);
+                    if (state.hp <= 0) {
+                        document.exitPointerLock?.();
+                        document.getElementById('final-score').textContent = `${state.score.toLocaleString()} PTS`;
+                        setMode('gameover');
+                    }
+                }
+                remove = true;
+            }
+            if (!remove) {
+                for (const b of buildings) {
+                    const p = ep.mesh.position;
+                    if (p.x > b.minX && p.x < b.maxX && p.z > b.minZ && p.z < b.maxZ && p.y < b.height) {
+                        spawnBurst(p, '#f97316', 6, 8);
+                        remove = true;
+                        break;
+                    }
+                }
+            }
+            if (remove) {
+                scene.remove(ep.mesh);
+                if (ep.mesh.geometry) ep.mesh.geometry.dispose();
+                if (ep.mesh.material) ep.mesh.material.dispose();
+                enemyProjectiles.splice(i, 1);
+            }
+        }
+
+        // Update bottom-center Boss Health Bar
+        const bossHud = document.getElementById('boss-hud');
+        const activeBoss = enemies.find(e => e.type === 'boss' || e.type === 'goblin');
+        if (bossHud && activeBoss) {
+            bossHud.classList.remove('hidden');
+            const labelEl = bossHud.querySelector('span');
+            if (labelEl) labelEl.textContent = activeBoss.type === 'goblin' ? 'Green Goblin' : 'Armored Rhino';
+            const pct = Math.max(0, Math.min(100, Math.round((activeBoss.hp / activeBoss.maxHp) * 100)));
+            const barEl = document.getElementById('boss-hp-bar');
+            const txtEl = document.getElementById('boss-hp-text');
+            if (barEl) barEl.style.width = `${pct}%`;
+            if (txtEl) txtEl.textContent = `${pct}%`;
+        } else if (bossHud) {
+            bossHud.classList.add('hidden');
+        }
+
         const wasAlert = state.prevAnySense;
         state.senseAlert = anyEnemyThreat;
         const anySense = state.senseAlert || state.senseCarAlert;
@@ -3872,6 +3962,7 @@
 
         const senseVig = document.getElementById('sense-vignette');
         if (senseVig) { senseVig.classList.toggle('sense-car', carOnly); senseVig.style.opacity = anySense ? (0.55 + Math.sin(time * 22) * 0.25) : '0'; }
+        miles.senseRing.visible = anySense;
         if (anySense) {
             miles.senseRing.scale.setScalar(0.96 + Math.sin(time * 28) * 0.14);
             miles.senseRing.lookAt(camera.position);
@@ -3888,6 +3979,25 @@
             else { anchorDot.visible = false; reticle.classList.remove('reticle-locked'); }
         } else reticle.classList.remove('reticle-locked');
         sound.updateWind(state.vel.length());
+    }
+
+    let promptHtml = '';
+    function updateActionPrompt() {
+        const tips = [], cost = GAME_CONFIG.combat;
+        if (state.mode === 'playing') {
+            if (state.hp < state.maxHp * 0.5 && state.venom > 20) tips.push(['Hold R', 'Heal']);
+            const goblin = enemies.find(e => e.type === 'goblin' && e.hasGlider);
+            if (goblin && state.webFluid >= cost.webShotCost) tips.push(['RMB / R', `Web Glider (${goblin.gliderWebHits}/${GAME_CONFIG.bosses.gliderHits})`]);
+            // Same target the G and T keys would pick
+            const near = findNearestEnemy(16);
+            if (near) {
+                const dist = near.pos.distanceTo(state.pos);
+                if (dist <= 7 && state.webFluid >= (hasUpgrade('heavy_silk') ? 15 : 25)) tips.push(['G', 'Pin to Wall']);
+                else if (dist > 7 && state.webFluid >= cost.webYankCost) tips.push(['T', 'Web Yank']);
+            }
+        }
+        const html = tips.map(([key, label]) => `<div class="glass-ps5 rounded-lg px-3 py-1.5 text-xs font-bold text-white border border-white/20"><kbd class="font-mono text-sky-300">[${key}]</kbd> ${label}</div>`).join('');
+        if (html !== promptHtml) document.getElementById('hud-prompt').innerHTML = promptHtml = html;
     }
 
     function updateVisuals(dt, time) {
@@ -3918,6 +4028,9 @@
             }
         }
         const heightAboveGround = Math.max(0, state.pos.y - shadowY);
+        playerShadow.position.set(state.pos.x, shadowY + 0.09, state.pos.z);
+        playerShadow.scale.setScalar(Math.max(0.45, 1 - heightAboveGround * 0.025));
+        playerShadow.material.opacity = Math.max(0.08, 0.42 - heightAboveGround * 0.015);
         const targetOpacity = state.camoTimer > 0 ? 0.22 : 1;
         miles.black.opacity = miles.red.opacity = miles.lens.opacity = targetOpacity;
         miles.g.traverse((obj) => {
@@ -4056,6 +4169,7 @@
         document.getElementById('speed-lines').style.opacity = String(speedRatio * 0.65);
 
         document.getElementById('hud-hp-text').textContent = `${Math.ceil(state.hp)} HP`;
+        updateActionPrompt();
         document.getElementById('hud-hp-bar').style.width = `${Math.max(0, (state.hp / state.maxHp) * 100)}%`;
         document.getElementById('hud-venom-text').textContent = `${Math.floor(state.venom)}%`;
         document.getElementById('hud-venom-bar').style.width = `${Math.max(0, Math.min(100, state.venom))}%`;
@@ -4120,7 +4234,7 @@
 float wNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(wHash(i), wHash(i+vec2(1,0)), f.x), mix(wHash(i+vec2(0,1)), wHash(i+vec2(1,1)), f.x), f.y); }
 float wetAt(vec2 p){
-  if (abs(p.x) > 205.0 || abs(p.y) > 275.0) return 0.0;
+  if (abs(p.x) > ${GAME_CONFIG.city.boundX}.0 || abs(p.y) > ${GAME_CONFIG.city.boundZ}.0) return 0.0;
   return smoothstep(0.76, 0.84, wNoise(p*0.11)*0.72 + wNoise(p*0.37)*0.28);
 }
 `;
@@ -4224,22 +4338,31 @@ float wetAt(vec2 p){
         bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.56, 0.52, 0.78);
         composer.addPass(bloomPass);
         gradePass = new THREE.ShaderPass({
-            uniforms: { tDiffuse: { value: null }, blur: { value: 0 }, speed: { value: 0 }, time: { value: 0 } },
+            uniforms: { tDiffuse: { value: null }, blur: { value: 0 }, speed: { value: 0 }, time: { value: 0 }, sun: { value: new THREE.Vector2() }, rays: { value: 0 } },
             vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-            fragmentShader: `uniform sampler2D tDiffuse; uniform float blur, speed, time; varying vec2 vUv;
+            fragmentShader: `uniform sampler2D tDiffuse; uniform float blur, speed, time, rays; uniform vec2 sun; varying vec2 vUv;
                 void main(){
                     vec2 d = vUv - 0.5; float edge = dot(d, d);
-                    vec3 c = vec3(0.0);
-                    for (int i = 0; i < 6; i++) c += texture2D(tDiffuse, vUv - d * blur * edge * float(i) / 5.0).rgb;
-                    c /= 6.0;
-                    c.r = mix(c.r, texture2D(tDiffuse, vUv + d * edge * 0.008).r, 0.7);
-                    c.b = mix(c.b, texture2D(tDiffuse, vUv - d * edge * 0.008).b, 0.7);
-                    vec2 px = vec2(0.0008, 0.0012);
-                    vec3 around = (texture2D(tDiffuse, vUv + px).rgb + texture2D(tDiffuse, vUv - px).rgb) * 0.5;
-                    c += (texture2D(tDiffuse, vUv).rgb - around) * 0.3;
+                    vec3 c = texture2D(tDiffuse, vUv).rgb;
+                    if (blur > 0.001) {
+                        vec3 acc = vec3(0.0);
+                        for (int i = 0; i < 6; i++) acc += texture2D(tDiffuse, vUv - d * blur * edge * float(i) / 5.0).rgb;
+                        c = acc / 6.0;
+                    }
                     float l = dot(c, vec3(0.299, 0.587, 0.114));
                     c = mix(vec3(l), c, 1.18);
                     c *= mix(vec3(0.92, 0.98, 1.1), vec3(1.08, 1.01, 0.93), smoothstep(0.1, 0.7, l));
+                    if (rays > 0.0) {
+                        vec2 stepUv = (sun - vUv) / 16.0, uv = vUv;
+                        float light = 0.0, decay = 1.0;
+                        for (int i = 0; i < 16; i++) {
+                            uv += stepUv;
+                            float lum = dot(texture2D(tDiffuse, uv).rgb, vec3(0.299, 0.587, 0.114));
+                            light += max(lum - 0.3, 0.0) * smoothstep(0.22, 0.0, distance(uv, sun)) * decay;
+                            decay *= 0.93;
+                        }
+                        c += vec3(0.65, 0.76, 1.0) * light * 0.18 * rays;
+                    }
                     // Explicit ACES Filmic tone mapping curve for rich highlight roll-off
                     c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
                     float vig = 1.0 - edge * (0.45 + speed * 0.25);
@@ -4256,6 +4379,7 @@ float wetAt(vec2 p){
         if (e.repeat) return;
         if (e.code === 'KeyV') {
             postOn = !postOn;
+            detail.forEach(o => { o.visible = postOn; });
             showTrick(postOn ? 'POST-PROCESSING: ON' : 'POST-PROCESSING: OFF', 0);
         } else if (e.code === 'KeyX' && reflectPass) {
             const next = reflectPass.uniforms.reflectOn.value > 0.5 ? 0 : 1;
@@ -4289,7 +4413,13 @@ float wetAt(vec2 p){
         gradePass.uniforms.blur.value = fast * 0.16;
         gradePass.uniforms.speed.value = fast;
         gradePass.uniforms.time.value += dt;
-        composer.render();
+        updateRays();
+        try {
+            composer.render();
+        } catch (e) {
+            postOn = false;
+            renderer.render(scene, camera);
+        }
         drawSense();
     }
     // Glows, headlight beams, soft snow and sharper textures
@@ -4383,13 +4513,7 @@ float wetAt(vec2 p){
             fragmentShader: WATER_GLSL + `uniform sampler2D tDiffuse, tDepth; uniform mat4 proj, projInv, world, viewMat, prevVP; uniform float reflectOn; varying vec2 vUv;
                 vec3 viewPos(vec2 uv){ vec4 p = projInv * vec4(vec3(uv, texture2D(tDepth, uv).x) * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
                 void main(){
-                    vec3 here = viewPos(vUv);
-                    vec4 last = prevVP * (world * vec4(here, 1.0));
-                    vec2 vel = last.w > 0.0 ? (vUv - (last.xy / last.w * 0.5 + 0.5)) * 0.6 : vec2(0.0);
-                    vel *= min(1.0, 0.025 / max(length(vel), 0.0001)) * smoothstep(11.0, 20.0, -here.z);
-                    vec4 base = vec4(0.0);
-                    for (int j = 0; j < 6; j++) base += texture2D(tDiffuse, vUv - vel * (float(j) / 5.0 - 0.5));
-                    base /= 6.0;
+                    vec4 base = texture2D(tDiffuse, vUv);
                     gl_FragColor = base;
                     if (reflectOn < 0.5) return;
                     if (texture2D(tDepth, vUv).x >= 0.9999) return;
@@ -4400,9 +4524,9 @@ float wetAt(vec2 p){
                     if (height > 0.12 || height < -0.3) return;
                     vec3 n = normalize(mat3(viewMat) * vec3(0.0, 1.0, 0.0));
                     vec3 r = reflect(normalize(p), n);
-                    vec3 q = p + n * 0.05; float stepLen = 0.35;
-                    for (int i = 0; i < 28; i++) {
-                        q += r * stepLen; stepLen *= 1.12;
+                    vec3 q = p + n * 0.05; float stepLen = 0.55;
+                    for (int i = 0; i < 14; i++) {
+                        q += r * stepLen; stepLen *= 1.18;
                         vec4 c = proj * vec4(q, 1.0);
                         vec2 uv = c.xy / c.w * 0.5 + 0.5;
                         if (c.w <= 0.0 || uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) break;
@@ -4448,7 +4572,7 @@ float wetAt(vec2 p){
         });
         const drawAO = aoPass.render.bind(aoPass);
         aoPass.render = (r, write, read, dt, mask) => {
-            aoPass.uniforms.tDepth.value = read.depthTexture;
+            aoPass.uniforms.tDepth.value = sceneRT.depthTexture;
             aoPass.uniforms.projInv.value.copy(camera.projectionMatrixInverse);
             drawAO(r, write, read, dt, mask);
         };
@@ -4461,48 +4585,67 @@ float wetAt(vec2 p){
                 fogColorLow: { value: new THREE.Color('#2a2042') },
                 fogColorHigh: { value: new THREE.Color('#131d3b') },
                 sunDir: { value: new THREE.Vector3(-220, 42, -340).normalize() },
-                fogDensity: { value: 0.0042 }
+                fogDensity: { value: 0.0042 },
+                time: { value: 0 }
             },
             vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-            fragmentShader: `uniform sampler2D tDiffuse, tDepth; uniform mat4 projInv, world;
+            fragmentShader: WATER_GLSL + `uniform sampler2D tDiffuse, tDepth; uniform mat4 projInv, world; uniform float time;
                 uniform vec3 fogColorLow, fogColorHigh, sunDir; uniform float fogDensity;
                 varying vec2 vUv;
                 void main() {
                     vec4 col = texture2D(tDiffuse, vUv);
                     float d = texture2D(tDepth, vUv).x;
-                    if (d >= 0.9999) { gl_FragColor = col; return; }
                     vec4 vp = projInv * vec4(vec3(vUv, d) * 2.0 - 1.0, 1.0);
-                    vec3 viewPos = vp.xyz / vp.w;
-                    float dist = length(viewPos);
-                    vec3 wp = (world * vec4(viewPos, 1.0)).xyz;
-                    vec3 viewDir = normalize(wp - cameraPosition);
-                    float heightFactor = exp(-max(wp.y, 0.0) * 0.045);
-                    float fogAmt = 1.0 - exp(-dist * fogDensity * (0.65 + heightFactor * 0.85));
-                    fogAmt = clamp(fogAmt, 0.0, 0.62);
-                    float sunScatter = pow(max(dot(viewDir, normalize(sunDir)), 0.0), 5.0);
-                    vec3 fogCol = mix(fogColorHigh, fogColorLow, heightFactor) + vec3(0.45, 0.58, 0.95) * sunScatter * 0.25;
-                    gl_FragColor = vec4(mix(col.rgb, fogCol, fogAmt), col.a);
+                    vec3 end = (world * vec4(vp.xyz / vp.w, 1.0)).xyz;
+                    vec3 eye = world[3].xyz, ray = end - eye;
+                    float dist = min(length(ray), 180.0);
+                    vec3 dir = normalize(ray);
+                    float stepLen = dist / 8.0, jitter = wHash(gl_FragCoord.xy);
+                    float clear = 1.0;
+                    vec3 glow = vec3(0.0);
+                    float moon = pow(max(dot(dir, sunDir), 0.0), 5.0);
+                    for (int i = 0; i < 8; i++) {
+                        vec3 q = eye + dir * stepLen * (float(i) + jitter);
+                        float bank = wNoise(q.xz * 0.045 + vec2(time * 0.12, time * 0.05) + q.y * 0.07);
+                        float height = exp(-max(q.y, 0.0) * 0.085);
+                        float density = fogDensity * height * (0.2 + 2.6 * bank * bank);
+                        float absorbed = 1.0 - exp(-density * stepLen);
+                        vec3 tint = mix(fogColorHigh, fogColorLow, height) * 1.3 + vec3(0.45, 0.58, 0.95) * moon * 0.5;
+                        glow += clear * absorbed * tint;
+                        clear *= 1.0 - absorbed;
+                    }
+                    clear = max(clear, 0.38);
+                    gl_FragColor = vec4(col.rgb * clear + glow, col.a);
                 }`
         });
         const drawFog = fogPass.render.bind(fogPass);
         fogPass.render = (r, write, read, dt, mask) => {
-            fogPass.uniforms.tDepth.value = read.depthTexture;
+            fogPass.uniforms.tDepth.value = sceneRT.depthTexture;
             fogPass.uniforms.projInv.value.copy(camera.projectionMatrixInverse);
             fogPass.uniforms.world.value.copy(camera.matrixWorld);
+            fogPass.uniforms.time.value = performance.now() / 1000;
             drawFog(r, write, read, dt, mask);
+        };
+        const sceneRT = new THREE.WebGLRenderTarget(1, 1);
+        sceneRT.depthTexture = new THREE.DepthTexture();
+        sceneRT.depthTexture.type = THREE.UnsignedIntType;
+        const copyPass = new THREE.ShaderPass(THREE.CopyShader);
+        composer.passes[0].render = (r, write, read) => {
+            if (sceneRT.width !== read.width || sceneRT.height !== read.height) sceneRT.setSize(read.width, read.height);
+            r.setRenderTarget(sceneRT); r.clear(); r.render(scene, camera);
+            copyPass.render(r, read, sceneRT);
         };
         const draw = reflectPass.render.bind(reflectPass);
         reflectPass.render = (r, write, read, dt, mask) => {
             const u = reflectPass.uniforms;
-            u.tDepth.value = read.depthTexture;
+            u.tDepth.value = sceneRT.depthTexture;
             u.proj.value.copy(camera.projectionMatrix); u.projInv.value.copy(camera.projectionMatrixInverse);
             u.world.value.copy(camera.matrixWorld); u.viewMat.value.copy(camera.matrixWorldInverse);
             draw(r, write, read, dt, mask);
             u.prevVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         };
         composer.insertPass(reflectPass, 1);
-        composer.insertPass(aoPass, 2);
-        composer.insertPass(fogPass, 3);
+        composer.insertPass(fogPass, 2);
     }
     function drawSense() {
         if (miles.senseMats[0].opacity <= 0) return;
@@ -4557,13 +4700,11 @@ float wetAt(vec2 p){
             if (hero.has(o) || !m || !m.isMeshStandardMaterial || done.has(m) || m.onBeforeCompile.toString().includes('vWet')) return;
             done.add(m);
             m.onBeforeCompile = (sh) => {
-                sh.vertexShader = 'varying vec3 vGrime;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrime = (modelMatrix * vec4(position, 1.0)).xyz - (isWorldStatic > 0.5 ? vec3(0.0) : modelMatrix[3].xyz);');
-                sh.vertexShader = 'uniform float isWorldStatic;\n' + sh.vertexShader;
-                sh.uniforms.isWorldStatic = { value: (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere.radius > 6) ? 1 : 0 };
+                sh.vertexShader = 'varying vec3 vGrime;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrime = (modelMatrix * vec4(position, 1.0)).xyz;');
                 sh.fragmentShader = 'varying vec3 vGrime;\n' + WATER_GLSL + sh.fragmentShader
                     .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
                         float dirt = wNoise(vGrime.xy * 0.8 + vGrime.z * 0.5) * 0.65 + wNoise(vGrime.zy * 3.7 + vGrime.x) * 0.35;
-                        diffuseColor.rgb *= 0.74 + 0.38 * dirt;
+                        diffuseColor.rgb *= 0.78 + 0.34 * dirt;
                         roughnessFactor = clamp(roughnessFactor + (dirt - 0.5) * 0.35, 0.04, 1.0);`);
             };
             m.needsUpdate = true;
@@ -4609,6 +4750,51 @@ float wetAt(vec2 p){
         }
         anchorSplat.position.copy(state.anchor);
         anchorSplat.lookAt(camera.position);
+    }
+
+    // Hard-surface detail (U): bevelled roof ledges, roof units and car parts
+    const detail = [];
+    (() => {
+        const bevelBox = () => {
+            const shape = new THREE.Shape();
+            shape.moveTo(-0.42, -0.42); shape.lineTo(0.42, -0.42); shape.lineTo(0.42, 0.42); shape.lineTo(-0.42, 0.42);
+            const g = new THREE.ExtrudeGeometry(shape, { depth: 0.84, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 2 });
+            g.center(); return g;
+        };
+        const geo = bevelBox();
+        const steel = new THREE.MeshStandardMaterial({ color: '#66707f', metalness: 0.75, roughness: 0.38 });
+        const stone = new THREE.MeshStandardMaterial({ color: '#3a3f4b', metalness: 0.15, roughness: 0.75 });
+        const ledges = [], units = [], dummy = new THREE.Object3D();
+        buildings.forEach((b, i) => {
+            const w = b.maxX - b.minX, d = b.maxZ - b.minZ, x = (b.minX + b.maxX) / 2, z = (b.minZ + b.maxZ) / 2, h = b.height;
+            for (const y of [h + 0.3, h - 2.2]) ledges.push(
+                [x, y, b.minZ, w + 0.6, 0.6, 0.6], [x, y, b.maxZ, w + 0.6, 0.6, 0.6],
+                [b.minX, y, z, 0.6, 0.6, d], [b.maxX, y, z, 0.6, 0.6, d]);
+            for (let k = 0; k < 3; k++) units.push([x + (k - 1) * w * 0.27, h + 0.65, z + ((i + k) % 3 - 1) * d * 0.22, w * 0.14, 1.3, d * 0.12]);
+        });
+        [[ledges, stone], [units, steel]].forEach(([list, mat]) => {
+            const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+            list.forEach(([x, y, z, sx, sy, sz], i) => {
+                dummy.position.set(x, y, z); dummy.scale.set(sx, sy, sz); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix);
+            });
+            mesh.frustumCulled = false; mesh.receiveShadow = true;
+            scene.add(mesh); detail.push(mesh);
+        });
+        trafficCars.forEach(tc => {
+            const kit = new THREE.Group();
+            const part = (x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(geo, steel); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; kit.add(m); };
+            part(0, 0.42, 2.12, 2.02, 0.24, 0.24); part(0, 0.42, -2.12, 2.02, 0.24, 0.24);
+            part(1.1, 1.02, 0.85, 0.24, 0.18, 0.14); part(-1.1, 1.02, 0.85, 0.24, 0.18, 0.14);
+            part(1.01, 0.4, 0, 0.12, 0.16, 2.0); part(-1.01, 0.4, 0, 0.12, 0.16, 2.0);
+            tc.mesh.add(kit); detail.push(kit);
+        });
+    })();
+    function updateRays() {
+        const moon = new THREE.Vector3(-190, 210, -260);
+        const ahead = camera.getWorldDirection(new THREE.Vector3()).dot(moon.clone().sub(camera.position).normalize());
+        moon.project(camera);
+        gradePass.uniforms.sun.value.set(moon.x * 0.5 + 0.5, moon.y * 0.5 + 0.5);
+        gradePass.uniforms.rays.value = THREE.MathUtils.clamp((ahead - 0.3) * 2.5, 0, 1);
     }
 
     window.onload = () => animate();
